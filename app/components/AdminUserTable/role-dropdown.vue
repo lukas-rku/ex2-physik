@@ -73,10 +73,16 @@ async function updateRole(newVal: string) {
           :model-value="position"
           @update:model-value="updateRole"
         >
-          <DropdownMenuRadioItem value="USER">
+          <DropdownMenuRadioItem
+            value="USER"
+            :disabled="props.role === 'ADMIN'"
+          >
             User
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="MODERATOR">
+          <DropdownMenuRadioItem
+            value="MODERATOR"
+            :disabled="props.role === 'ADMIN'"
+          >
             Moderator
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="ADMIN">

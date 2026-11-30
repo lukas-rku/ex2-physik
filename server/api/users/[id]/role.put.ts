@@ -19,12 +19,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "User not found" })
   }
 
-  // Guard: prevent demoting the last remaining admin
+  // Prevent demoting admin users
   if (target.role === "ADMIN" && newRole !== "ADMIN") {
-    const adminCount = await prisma.user.count({ where: { role: "ADMIN" } })
-    if (adminCount === 1) {
-      throw createError({ status: 400, message: "Cannot demote the last admin user" })
-    }
+    throw createError({ status: 400, message: "Cannot demote an admin user" })
   }
 
   const updated = await prisma.user.update({ where, data: { role: newRole } })
@@ -64,7 +61,7 @@ defineRouteMeta({
     },
     responses: {
       200: { description: "Role updated" },
-      400: { description: "Invalid input or last admin demotion forbidden" },
+      400: { description: "Invalid input or admin demotion forbidden" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },
