@@ -8,7 +8,7 @@ export default defineEventHandler(async (event) => {
   const where = getIdPrismaWhereClause(event)
   const body = await readBody<{ role?: string }>(event)
   const newRole = body?.role as UserRole | undefined
-  const allowedRoles: UserRole[] = ["USER", "MODERATOR", "ADMIN"]
+  const allowedRoles: UserRole[] = ["USER", "EDITOR", "ADMIN"]
 
   if (!newRole || !allowedRoles.includes(newRole)) {
     throw createError({ status: 400, message: "Invalid role" })
@@ -56,7 +56,7 @@ defineRouteMeta({
         "application/json": {
           schema: {
             type: "object",
-            properties: { role: { type: "string", enum: ["USER", "MODERATOR", "ADMIN"] } },
+            properties: { role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] } },
             required: ["role"],
           },
         },
