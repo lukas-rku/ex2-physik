@@ -7,7 +7,7 @@ import type { EndpointResult } from "~~/tests/helpers/utils"
 
 describe("Api Route PUT /api/users/{id}", () => {
   const data = detail
-  const newRole: UserRole = "MODERATOR"
+  const newRole: UserRole = "EDITOR"
   const expected = {
     id: data.id,
     name: data.name,

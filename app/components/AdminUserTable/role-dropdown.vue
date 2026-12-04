@@ -76,8 +76,8 @@ async function updateRole(newVal: string) {
           <DropdownMenuRadioItem value="USER">
             User
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="MODERATOR">
-            Moderator
+          <DropdownMenuRadioItem value="EDITOR">
+            Editor
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="ADMIN">
             Admin
