@@ -10,13 +10,7 @@
       class="text-xl font-medium transition-colors hover:text-primary"
     >
       <div class="flex flex-row items-center space-x-2">
-        <NuxtPicture
-          format="webp,avif"
-          src="/Logo.png"
-          alt="Logo"
-          width="40"
-          height="40"
-        />
+        <AtomLogo class="h-8 w-8 shrink-0 text-foreground" />
         <p>
           <span class="font-bold">ViP</span><span class="text-accent">DA</span>
         </p>

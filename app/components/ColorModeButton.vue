@@ -25,6 +25,7 @@ const colorModes = [
       <Button
         variant="ghost"
         size="icon"
+        class="rounded-full bg-secondary/70 hover:bg-secondary"
       >
         <Icon
           name="heroicons:moon"
