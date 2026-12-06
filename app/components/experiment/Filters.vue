@@ -23,7 +23,7 @@ function updateModelValueAtIndex(index: number, value: string[]) {
 function selectedToString(selected: string[], attribute: ExperimentAttributeDetail) {
   if (selected.length) {
     const selectedValues = selected.map(id => attribute.values.find(value => value.id === id)?.value)
-    return showAllSelected ? selectedValues.join(",") : selectedValues.at(0)
+    return showAllSelected ? selectedValues.join(", ") : selectedValues.at(0)
   } else {
     return "Alle"
   }
@@ -31,51 +31,54 @@ function selectedToString(selected: string[], attribute: ExperimentAttributeDeta
 </script>
 
 <template>
-  <template
-    v-for="(attribute, attributeIndex) in attributes"
-    :key="attribute.id"
-  >
-    <div class="w-full flex flex-col justify-between h-full">
-      <Label class="mb-2">{{ attribute.name }}</Label>
-      <div class="mt-auto">
-        <MultiSelect
-          :options="attribute.values"
-          search-placeholder="Suche..."
-          :multiple="attribute.multipleSelection"
-          :model-value="checked[attributeIndex]"
-          :value-for-option="option => option.value"
-          :show-reset-button="true"
-          @update:model-value="updateModelValueAtIndex(attributeIndex, $event)"
-        >
-          <template #empty>
-            Keine Optionen gefunden.
-          </template>
-          <template #preview="{ selected }">
-            <span class="whitespace-nowrap">
-              {{ selectedToString(selected, attribute) }}
-              <Badge
-                v-if="!showAllSelected && selected.length > 1"
-                variant="outline"
-              >
-                + {{ selected.length - 1 }}
-              </Badge>
-            </span>
-          </template>
-          <template #option="{ option }">
-            {{ option.value }}
-          </template>
-        </MultiSelect>
-      </div>
+  <div class="space-y-3 w-full">
+    <div
+      v-for="(attribute, attributeIndex) in attributes"
+      :key="attribute.id"
+      class="w-full space-y-1.5"
+    >
+      <Label class="text-xs font-medium text-muted-foreground">
+        {{ attribute.name }}
+      </Label>
+      <MultiSelect
+        :options="attribute.values"
+        search-placeholder="Suche..."
+        :multiple="attribute.multipleSelection"
+        :model-value="checked[attributeIndex] ?? []"
+        :value-for-option="option => option.value"
+        :show-reset-button="true"
+        @update:model-value="updateModelValueAtIndex(attributeIndex, $event)"
+      >
+        <template #empty>
+          Keine Optionen gefunden.
+        </template>
+        <template #preview="{ selected }">
+          <span class="whitespace-nowrap truncate">
+            {{ selectedToString(selected, attribute) }}
+            <Badge
+              v-if="!showAllSelected && selected.length > 1"
+              variant="outline"
+              class="ml-1"
+            >
+              +{{ selected.length - 1 }}
+            </Badge>
+          </span>
+        </template>
+        <template #option="{ option }">
+          {{ option.value }}
+        </template>
+      </MultiSelect>
     </div>
-  </template>
-  <template
-    v-if="showUndoButton"
-  >
-    <div class="w-full flex flex-col h-full justify-end">
+
+    <div
+      v-if="showUndoButton"
+      class="pt-1"
+    >
       <ExperimentUndoFilters
         :checked="checked"
+        class="w-full"
         @update:checked="updateModelValue"
       />
     </div>
-  </template>
+  </div>
 </template>

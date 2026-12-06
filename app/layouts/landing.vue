@@ -6,7 +6,7 @@ import Toaster from "@/components/ui/toast/Toaster.vue"
   <div class="min-h-svh flex flex-col">
     <div class="border-b">
       <div class="flex container h-16 items-center">
-        <NavigationHeader />
+        <NavigationHeader :show-search="false" />
       </div>
     </div>
 

@@ -2,6 +2,7 @@
 const props = defineProps<{
   experiment: Pick<ExperimentList, "ratingsSum" | "ratingsCount">
   small?: boolean
+  compact?: boolean
 }>()
 const ratingsSum = computed(() => props.experiment.ratingsSum)
 const ratingsCount = computed(() => props.experiment.ratingsCount)
@@ -20,7 +21,19 @@ function ratingsString() {
 
 <template>
   <div
-    v-if="!small"
+    v-if="compact"
+    class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+  >
+    <ExperimentRatingStars
+      :selected="ratingsCount ? ratingsSum / ratingsCount : 0"
+    />
+    <span>
+      {{ ratingsCount === 0 ? "" : ratingsAvg }}
+      ({{ ratingsString() }})
+    </span>
+  </div>
+  <div
+    v-else-if="!small"
     class="flex flex-col sm:flex-row items-center space-x-2 text-muted-foreground"
   >
     <ExperimentRatingStars

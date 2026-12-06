@@ -65,29 +65,25 @@ const onSubmit = form.handleSubmit(async (values) => {
 </script>
 
 <template>
-  <div v-if="startpage">
-    <div
-      v-if="startpage?.files[0]?.path"
-    >
-      <NuxtPicture
-        format="webp,avif"
-        width="100vw"
-        fit="cover"
-        :src="startpage!.files[0]!.path"
-        alt="Hintergrundbild"
-        :img-attrs="{ class: 'absolute top-[65px] left-0 w-full h-96 object-cover' }"
-      />
-      <div class="h-96" />
-    </div>
-    <div class="py-8 text-center">
-      <h3 class="mb-4 text-3xl font-semibold md:mb-5 md:text-4xl">
-        <span class="font-bold">EX</span><span class="text-accent">2</span><span class="font-bold">Physik</span>
-      </h3>
-      <p class="text-lg text-muted-foreground md:text-xl">
-        {{ startpage?.description }}
-      </p>
-      <div class="mt-8 flex w-full flex-col-reverse justify-center gap-3 md:w-auto md:flex-row">
-        <NuxtLink to="/experiments/mine">
+  <div class="flex-grow flex flex-col">
+    <OrbitHero @open-about="aboutOpen = true" />
+
+    <Dialog v-model:open="aboutOpen">
+      <DialogContent class="max-w-[700px] max-h-[85vh] overflow-auto">
+        <DialogHeader>
+          <DialogTitle>
+            Über diese Webseite
+          </DialogTitle>
+          <DialogDescription class="sr-only">
+            Informationen über diese Webseite
+          </DialogDescription>
+        </DialogHeader>
+        <div
+          v-if="startpage?.text"
+          class="prose dark:prose-invert max-w-none w-full"
+          v-html="startpage.text"
+        />
+        <DialogFooter v-if="startpage && canEdit">
           <Button
             type="button"
             @click="openEditFromAbout"

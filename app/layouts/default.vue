@@ -4,7 +4,7 @@ import Toaster from "@/components/ui/toast/Toaster.vue"
 
 <template>
   <div class="min-h-screen flex flex-col">
-    <div class="border-b">
+    <div class="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <div class="flex container h-16 items-center">
         <NavigationHeader />
       </div>
