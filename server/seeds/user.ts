@@ -52,8 +52,8 @@ export default class UserSeed extends Seed {
       },
       {
         id: uuidv4(),
-        name: "Moderator",
-        role: "MODERATOR",
+        name: "Editor",
+        role: "EDITOR",
         email: "moderator@test.test",
         emailVerified: true,
       },
