@@ -88,7 +88,7 @@ defineRouteMeta({
                       type: "object",
                       properties: {
                         id: { type: "string", format: "uuid" },
-                        role: { type: "string", enum: ["USER", "MODERATOR", "ADMIN"] },
+                        role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] },
                         createdAt: { type: "string", format: "date-time" },
                         updatedAt: { type: "string", format: "date-time" },
                         name: { type: "string" },

@@ -21,7 +21,9 @@ const schema = userRegisterSchemaWithRepeatValidatePassword.and(
   }),
 )
 
-const formSchema = toTypedSchema(schema)
+// Zod's password preprocessing widens the inferred input; the form still has all registration fields.
+type RegistrationValues = z.output<typeof schema>
+const formSchema = toTypedSchema<typeof schema, RegistrationValues, Partial<RegistrationValues>>(schema)
 const form = useForm({ validationSchema: formSchema })
 
 const onSubmit = form.handleSubmit(async (values) => {
@@ -46,6 +48,8 @@ const onSubmit = form.handleSubmit(async (values) => {
       if (error.code === "USER_ALREADY_EXISTS") {
         knownMails.push(values.email)
         await form.validate()
+      } else if (error.code === usernameTakenError.code) {
+        form.setFieldError("name", usernameTakenError.message)
       } else {
         registrationError.value = error.message || "Registrierung fehlgeschlagen."
       }

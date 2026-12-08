@@ -125,6 +125,13 @@ test.describe("Profile Page", () => {
       `)
     await page.locator("#email").click()
     await page.locator("#email").fill(email2)
+    await page.locator("#name").fill("User")
+    await page.getByRole("button", { name: "Speichern" }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "Dieser Nutzername wird bereits verwendet." })).toBeVisible()
+    const session = await page.request.get("/api/auth/get-session")
+    expect(await session.json()).toMatchObject({ user: { name, email } })
+
+    await page.locator("#name").fill(name2)
     await page.getByRole("button", { name: "Speichern" }).click()
     await expect(page.getByRole("main")).toMatchAriaSnapshot(`
       - text: CH
@@ -140,6 +147,9 @@ test.describe("Profile Page", () => {
         - button:
           - img
       `)
+    await page.getByRole("button", { name: "Name oder E-Mail ändern" }).click()
+    await page.getByRole("button", { name: "Speichern" }).click()
+    await expect(page.getByRole("dialog", { name: "Nutzername oder E-Mail ändern" })).toBeHidden()
   })
 
   test("change password flow should work", async ({ page }) => {

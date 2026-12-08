@@ -110,7 +110,7 @@ async function handleDelete() {
         </TooltipContent>
       </Tooltip>
       <ConfirmDeleteAlertDialog
-        v-if="user.role === 'USER' || user.role === 'MODERATOR'"
+        v-if="user.role === 'USER' || user.role === 'EDITOR'"
         header="2FA zurücksetzen?"
         :message="`Alle Sitzungen von ${user.name} werden beendet. Beim nächsten Login muss 2FA neu eingerichtet werden.`"
         action-label="Zurücksetzen"

@@ -1,21 +1,51 @@
 import { betterAuth } from "better-auth"
-import { APIError } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { admin } from "better-auth/plugins"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import type { User as PrismaUser } from "@prisma/client"
 import { render } from "@vue-email/render"
 import prisma from "../lib/prisma"
+import { isPrismaUniqueError } from "./prisma"
 import { isTwofaGloballyEnabled, verifyTwofaCookie } from "./twofa"
 import type { Event } from "./utils"
 import verifyAccountEmail from "./emailTemplates/verifyAccountEmail.vue"
 import resetPasswordEmail from "./emailTemplates/resetPasswordEmail.vue"
 import UpdatedEmailVerificationTemplate from "./emailTemplates/updatedEmailVerificationTemplate.vue"
+import { usernameTakenError } from "~~/shared/utils/auth"
+
+const createPrismaAdapter = prismaAdapter(prisma, { provider: "postgresql" })
 
 /**
  * betterAuth config
  */
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "postgresql" }),
+  database: (options: Parameters<typeof createPrismaAdapter>[0]): ReturnType<typeof createPrismaAdapter> => {
+    const adapter = createPrismaAdapter(options)
+    return {
+      ...adapter,
+      async update(input) {
+        try {
+          return await adapter.update(input)
+        } catch (error) {
+          // Map only username collisions; email and other errors keep their existing behavior.
+          if (input.model === "user" && isPrismaUniqueError(error, "name")) {
+            throw new APIError("CONFLICT", usernameTakenError)
+          }
+          throw error
+        }
+      },
+    }
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const error = ctx.context.returned
+      // Better Auth wraps sign-up database failures in an APIError with the original error in details.
+      if (ctx.path === "/sign-up/email" && error instanceof APIError
+        && isPrismaUniqueError(error.body?.details, "name")) {
+        throw new APIError("CONFLICT", usernameTakenError)
+      }
+    }),
+  },
   trustedOrigins: useRuntimeConfig().trustedOrigins.split(","),
   emailAndPassword: {
     enabled: true,

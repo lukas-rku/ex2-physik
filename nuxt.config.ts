@@ -58,11 +58,6 @@ export default defineNuxtConfig({
         "server/lib",
       ],
     },
-    rollupConfig: {
-      plugins: [
-        vue(),
-      ],
-    },
     scheduledTasks: {
       "0 0 * * 0": "db:remove-unlinked-files", // Every week at midnight on Sunday
     },
@@ -82,6 +77,13 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    "nitro:config": (config) => {
+      // Register Vue directly with Nitro to compile server-side email templates.
+      config.rollupConfig = {
+        ...config.rollupConfig,
+        plugins: [config.rollupConfig?.plugins, vue()],
+      }
+    },
     "nitro:build:public-assets": copyPrismaAssets,
   },
 

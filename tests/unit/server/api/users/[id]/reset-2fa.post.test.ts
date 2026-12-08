@@ -31,7 +31,7 @@ describe("Admin 2FA reset", () => {
   it("clears enrollment and revokes all target sessions", async () => {
     await expect(endpoint(u.getEvent(context))).resolves.toEqual({ reset: true })
     expect(tx.user.updateMany).toHaveBeenCalledWith({
-      where: { id: users.user.id, role: { in: ["USER", "MODERATOR"] } },
+      where: { id: users.user.id, role: { in: ["USER", "EDITOR"] } },
       data: { twoFactorEnabled: false, twoFactorSecret: null, twoFactorRecoveryCodes: [] },
     })
     expect(tx.session.deleteMany).toHaveBeenCalledWith({ where: { userId: users.user.id } })

@@ -22,6 +22,14 @@ In the `.env` file change `localhost` in the `DATABASE_URL` to `db` for the dock
 
 Before running the application, you need to create the database. The migrations are run automatically on the server start.
 
+Usernames are case-sensitive and unique. When the username index is added to an
+existing database, the oldest account keeps each duplicated name; later accounts
+receive the next free numeric suffix (for example, `Name-2`).
+
+The role migration renames `MODERATOR` to `EDITOR` without changing account
+permissions. When switching to this branch, regenerate Prisma Client and restart
+the development server so its role enum matches the database.
+
 Start the development database with:
 
 ```bash

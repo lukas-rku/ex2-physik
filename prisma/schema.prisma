@@ -41,12 +41,13 @@ model User {
   Notification Notification[]
 
   @@unique([email])
+  @@unique([name])
   @@map("user")
 }
 
 enum UserRole {
   USER
-  MODERATOR
+  EDITOR
   ADMIN
 }
 

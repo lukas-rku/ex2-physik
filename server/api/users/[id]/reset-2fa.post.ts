@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
 
   await prisma.$transaction(async (tx) => {
     const result = await tx.user.updateMany({
-      where: { id, role: { in: ["USER", "MODERATOR"] } },
+      where: { id, role: { in: ["USER", "EDITOR"] } },
       data: { twoFactorEnabled: false, twoFactorSecret: null, twoFactorRecoveryCodes: [] },
     })
     if (!result.count) {
