@@ -23,8 +23,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "User not found" })
   }
 
-  // Prevent demoting admin users
-  if (target.role === "ADMIN" && newRole !== "ADMIN") {
+  // Prevent changing admin accounts
+  if (target.role === "ADMIN") {
     throw createError({ status: 400, message: "Cannot demote an admin user" })
   }
 
