@@ -31,12 +31,12 @@ export async function createNotification(options: CreateNotificationOptions) {
 export async function notifyModerators(
   options: Omit<CreateNotificationOptions, "userId"> & { excludeId?: string },
 ) {
-  const moderatorIds = await getModeratorIds(options.excludeId)
+  const editorIds = await getEditorIds(options.excludeId)
 
-  if (moderatorIds.length === 0) return
+  if (editorIds.length === 0) return
 
   await prisma.notification.createMany({
-    data: moderatorIds.map(id => ({
+    data: editorIds.map(id => ({
       userId: id,
       type: options.type,
       title: options.title,
