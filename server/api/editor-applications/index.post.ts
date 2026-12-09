@@ -1,13 +1,16 @@
 import { authorizeUser } from "~~/server/utils/authorization"
-import { editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
+import { applicationTypeLabels, editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
 import { editorApplicationAbilities } from "~~/shared/utils/abilities"
 
 export default defineEventHandler(async (event) => {
-  const user = await authorizeUser(event, editorApplicationAbilities.post)
   const body = await readValidatedBody(event, editorApplicationSchema.parse)
+  const user = await authorizeUser(
+    event,
+    body.type === "REVIEWER" ? editorApplicationAbilities.postReviewer : editorApplicationAbilities.post,
+  )
 
   const pending = await prisma.editorApplication.findFirst({
-    where: { userId: user.id, status: "PENDING" },
+    where: { userId: user.id, type: body.type, status: "PENDING" },
     select: { id: true },
   })
   if (pending) {
@@ -17,14 +20,16 @@ export default defineEventHandler(async (event) => {
   const application = await prisma.editorApplication.create({
     data: {
       userId: user.id,
+      type: body.type,
       motivation: body.motivation,
     },
   })
 
+  const label = applicationTypeLabels[body.type]
   await notifyAdmins({
-    type: "EDITOR_APPLICATION_NEW",
-    title: "Neue Editor-Bewerbung",
-    message: `${user.name} hat sich als Editor beworben.`,
+    type: body.type === "REVIEWER" ? "REVIEWER_APPLICATION_NEW" : "EDITOR_APPLICATION_NEW",
+    title: `Neue ${label}-Bewerbung`,
+    message: `${user.name} hat sich als ${label} beworben.`,
     link: "/admin/editor-applications",
   })
 
@@ -33,7 +38,7 @@ export default defineEventHandler(async (event) => {
 
 defineRouteMeta({
   openAPI: {
-    description: "Apply to become an editor. Only verified users with the role USER and without a pending application can apply.",
+    description: "Apply to become an editor or a reviewer. Editor: only verified users with the role USER. Reviewer: verified users that are not yet reviewer (editors included). Only one pending application per type.",
     tags: ["EditorApplication"],
     requestBody: {
       required: true,
@@ -43,7 +48,8 @@ defineRouteMeta({
             type: "object",
             required: ["motivation"],
             properties: {
-              motivation: { type: "string", description: "Why the user wants to become an editor (20-2000 characters)" },
+              type: { type: "string", enum: ["EDITOR", "REVIEWER"], default: "EDITOR" },
+              motivation: { type: "string", description: "Why the user wants the role (20-2000 characters)" },
             },
           },
         },
@@ -53,7 +59,7 @@ defineRouteMeta({
       200: { description: "Application created" },
       400: { description: "Invalid input" },
       401: { description: "Not logged in" },
-      403: { description: "Not verified or already editor/admin" },
+      403: { description: "Not verified or already has the requested role" },
       409: { description: "There is already a pending application" },
     },
   },

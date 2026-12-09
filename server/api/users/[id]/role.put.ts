@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
     name: updated.name,
     email: updated.email,
     role: updated.role as UserRole,
+    isReviewer: updated.isReviewer,
   }
 })
 

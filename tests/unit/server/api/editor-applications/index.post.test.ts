@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, vi, it, expect, beforeEach } from "vitest"
-import { pendingApplication } from "./data"
+import { pendingApplication, pendingReviewerApplication } from "./data"
 import endpoint from "~~/server/api/editor-applications/index.post"
 import { users } from "~~/tests/helpers/auth"
 import * as u from "~~/tests/helpers/utils"
@@ -9,7 +9,6 @@ describe("Api Route POST /api/editor-applications", () => {
   const data = pendingApplication
   const expected = data
   const notifyAdmins = vi.fn()
-  vi.stubGlobal("notifyAdmins", notifyAdmins)
 
   const context = u.getTestContext({
     data,
@@ -23,6 +22,7 @@ describe("Api Route POST /api/editor-applications", () => {
     prisma.editorApplication.findFirst = vi.fn().mockResolvedValue(null)
     prisma.editorApplication.create = vi.fn().mockResolvedValue(data)
     notifyAdmins.mockClear()
+    vi.stubGlobal("notifyAdmins", notifyAdmins)
   })
 
   {
@@ -48,5 +48,56 @@ describe("Api Route POST /api/editor-applications", () => {
 
     // needs to be last, because it changes the user mock
     u.testAuthFail(context, [users.guest, users.unverified, users.editor, users.admin])
+  }
+})
+
+describe("Api Route POST /api/editor-applications (reviewer)", () => {
+  const data = pendingReviewerApplication
+  const expected = data
+  const notifyAdmins = vi.fn()
+
+  const context = u.getTestContext({
+    data,
+    expected,
+    endpoint,
+    body: { type: "REVIEWER", motivation: data.motivation },
+    user: users.editor,
+  })
+
+  beforeEach(() => {
+    prisma.editorApplication.findFirst = vi.fn().mockResolvedValue(null)
+    prisma.editorApplication.create = vi.fn().mockResolvedValue(data)
+    notifyAdmins.mockClear()
+    vi.stubGlobal("notifyAdmins", notifyAdmins)
+  })
+
+  {
+    u.testSuccess(context)
+
+    it("allows plain users to apply as reviewer", async () => {
+      await endpoint(u.getEvent(u.extendContext(context, { user: users.user })))
+      expect(prisma.editorApplication.create).toHaveBeenCalled()
+    })
+
+    it("checks for pending applications of the same type only", async () => {
+      await endpoint(u.getEvent(context))
+      expect(prisma.editorApplication.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: { userId: users.editor.id, type: "REVIEWER", status: "PENDING" },
+      }))
+      expect(prisma.editorApplication.create).toHaveBeenCalledWith({
+        data: { userId: users.editor.id, type: "REVIEWER", motivation: data.motivation },
+      })
+      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "REVIEWER_APPLICATION_NEW" }))
+    })
+
+    u.testZodFail(context, [{ body: { type: "ADMIN", motivation: data.motivation } }])
+
+    // needs to be last, because it changes the user mock
+    u.testAuthFail(context, [
+      users.guest,
+      users.unverified,
+      users.admin,
+      { ...users.editor, isReviewer: true },
+    ])
   }
 })

@@ -7,23 +7,37 @@ const props = defineProps<{
   id: string
   name: string
   role: UserRole
+  isReviewer: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: "changed", updated: { role: UserRole }): void
+  (e: "changed", updated: { role?: UserRole, isReviewer?: boolean }): void
 }>()
 
 const user = await useUser()
 const canChangeRole = computed(() => user.value?.id !== props.id)
 
 const position = ref<UserRole>(props.role)
+const reviewer = ref<boolean>(props.isReviewer)
 
 watch(() => props.role, (newVal) => {
   position.value = newVal
 })
+watch(() => props.isReviewer, (newVal) => {
+  reviewer.value = newVal
+})
 
-// Demoting an editor to a user requires a reason, entered in a dialog
-const reasonDialogOpen = ref(false)
+const rolesLabel = computed(() => formatRoles({ role: position.value, isReviewer: reviewer.value }))
+
+// Demoting an editor to a user or revoking the reviewer role requires a reason, entered in a dialog
+const revocation = ref<"EDITOR" | "REVIEWER" | null>(null)
+const reasonDialogOpen = computed({
+  get: () => revocation.value !== null,
+  set: (open: boolean) => {
+    if (!open) revocation.value = null
+  },
+})
+const revokedLabel = computed(() => revocation.value === "REVIEWER" ? "Reviewer" : "Editor")
 const reason = ref("")
 const saving = ref(false)
 
@@ -33,23 +47,45 @@ function onRoleSelected(newVal: string) {
 
   if (position.value === "EDITOR" && role === "USER") {
     reason.value = ""
-    reasonDialogOpen.value = true
+    revocation.value = "EDITOR"
     return
   }
 
   updateRole(role)
 }
 
-async function confirmDemotion() {
-  if (!reason.value.trim()) return
-  const success = await updateRole("USER", reason.value.trim())
+function onReviewerToggled(checked: boolean) {
+  if (checked === reviewer.value) return
+
+  if (!checked) {
+    reason.value = ""
+    revocation.value = "REVIEWER"
+    return
+  }
+
+  updateReviewer(true)
+}
+
+async function confirmRevocation() {
+  const trimmed = reason.value.trim()
+  if (!trimmed) return
+  const success = revocation.value === "REVIEWER"
+    ? await updateReviewer(false, trimmed)
+    : await updateRole("USER", trimmed)
   if (success) {
-    reasonDialogOpen.value = false
+    revocation.value = null
   }
 }
 
+function showError() {
+  toast({
+    title: "Fehler beim Ändern der Rolle",
+    description: "Die Rolle konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+    variant: "destructive",
+  })
+}
+
 async function updateRole(role: UserRole, demotionReason?: string): Promise<boolean> {
-  const previousRole = position.value
   saving.value = true
   try {
     await $fetch(`/api/users/${props.id}/role`, {
@@ -67,12 +103,34 @@ async function updateRole(role: UserRole, demotionReason?: string): Promise<bool
     })
     return true
   } catch {
-    position.value = previousRole
-    toast({
-      title: "Fehler beim Ändern der Rolle",
-      description: "Die Rolle konnte nicht aktualisiert werden. Bitte versuche es erneut.",
-      variant: "destructive",
+    showError()
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function updateReviewer(isReviewer: boolean, revocationReason?: string): Promise<boolean> {
+  saving.value = true
+  try {
+    await $fetch(`/api/users/${props.id}/reviewer`, {
+      method: "PUT",
+      body: { isReviewer, reason: revocationReason },
     })
+
+    reviewer.value = isReviewer
+    emit("changed", { isReviewer })
+
+    toast({
+      title: "Rolle geändert",
+      description: isReviewer
+        ? `${props.name} ist jetzt Reviewer.`
+        : `${props.name} ist kein Reviewer mehr.`,
+      variant: "success",
+    })
+    return true
+  } catch {
+    showError()
     return false
   } finally {
     saving.value = false
@@ -85,7 +143,7 @@ async function updateRole(role: UserRole, demotionReason?: string): Promise<bool
     <DropdownMenu>
       <DropdownMenuTrigger>
         <div class="flex flex-nowrap">
-          <span>{{ capitalizeFirstLetter(position) }}</span>
+          <span>{{ rolesLabel }}</span>
           <Icon
             v-if="canChangeRole"
             size="1.2em"
@@ -112,6 +170,13 @@ async function updateRole(role: UserRole, demotionReason?: string): Promise<bool
             Admin
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuCheckboxItem
+          :checked="reviewer"
+          @update:checked="onReviewerToggled"
+        >
+          Reviewer
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
 
@@ -121,22 +186,28 @@ async function updateRole(role: UserRole, demotionReason?: string): Promise<bool
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Editor-Rolle entziehen</DialogTitle>
+          <DialogTitle>{{ revokedLabel }}-Rolle entziehen</DialogTitle>
           <DialogDescription class="text-muted-foreground">
-            {{ props.name }} wird von Editor zu User herabgestuft. Die Begründung wird {{ props.name }} als Benachrichtigung geschickt.
+            <template v-if="revocation === 'REVIEWER'">
+              {{ props.name }} wird die Reviewer-Rolle entzogen.
+            </template>
+            <template v-else>
+              {{ props.name }} wird von Editor zu User herabgestuft.
+            </template>
+            Die Begründung wird {{ props.name }} als Benachrichtigung geschickt.
           </DialogDescription>
         </DialogHeader>
 
         <form
           class="grid gap-4"
-          @submit.prevent="confirmDemotion"
+          @submit.prevent="confirmRevocation"
         >
           <div class="grid gap-2">
             <Label for="demotion-reason">Begründung</Label>
             <Textarea
               id="demotion-reason"
               v-model="reason"
-              placeholder="Warum wird die Editor-Rolle entzogen?"
+              :placeholder="`Warum wird die ${revokedLabel}-Rolle entzogen?`"
               rows="5"
             />
           </div>
@@ -155,7 +226,7 @@ async function updateRole(role: UserRole, demotionReason?: string): Promise<bool
               variant="destructive"
               :disabled="saving || !reason.trim()"
             >
-              Herabstufen
+              {{ revocation === 'REVIEWER' ? 'Entziehen' : 'Herabstufen' }}
             </Button>
           </DialogFooter>
         </form>

@@ -13,6 +13,7 @@ describe("Api Route PUT /api/users/{id}", () => {
     name: data.name,
     email: data.email,
     role: newRole as UserRole,
+    isReviewer: data.isReviewer,
   }
 
   const context = u.getTestContext({

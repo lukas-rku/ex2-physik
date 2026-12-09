@@ -239,10 +239,10 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
                   {{ user.name }}
                 </p>
                 <Badge
-                  v-if="user.role !== 'USER'"
+                  v-if="user.role !== 'USER' || user.isReviewer"
                   variant="outline"
                 >
-                  {{ capitalizeFirstLetter(user.role) }}
+                  {{ formatRoles(user) }}
                 </Badge>
               </div>
               <div class="flex items-center justify-center sm:justify-start space-x-2">
@@ -316,6 +316,9 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
 
     <!-- Editor Application -->
     <UserEditorApplicationCard />
+
+    <!-- Reviewer Application -->
+    <UserEditorApplicationCard type="REVIEWER" />
 
     <!-- Review Experiments -->
     <Card
@@ -586,7 +589,7 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
           </NuxtLink>
           <NuxtLink to="/admin/editor-applications">
             <Button variant="outline">
-              Editor-Bewerbungen
+              Editor-/Reviewer-Bewerbungen
             </Button>
           </NuxtLink>
         </div>

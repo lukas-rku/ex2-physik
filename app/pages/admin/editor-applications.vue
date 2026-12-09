@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useToast } from "@/components/ui/toast/use-toast"
 import { editorApplicationAbilities } from "~~/shared/utils/abilities"
+import { applicationTypeLabels } from "~~/shared/schemas/editorApplication.schema"
 
 definePageMeta({
-  title: "Editor-Bewerbungen",
-  description: "Bewerbungen als Editor prüfen",
+  title: "Editor-/Reviewer-Bewerbungen",
+  description: "Bewerbungen als Editor oder Reviewer prüfen",
 })
 
 authorize(editorApplicationAbilities.getAll)
@@ -12,14 +13,21 @@ authorize(editorApplicationAbilities.getAll)
 const { toast } = useToast()
 const { page, pageSize } = getRequestPageMeta()
 const status = ref<EditorApplicationStatus>("PENDING")
+const type = ref<ApplicationType | "ALL">("ALL")
+const typeQuery = computed(() => type.value === "ALL" ? undefined : type.value)
 
-watch(status, () => {
+watch([status, type], () => {
   page.value = 1
 })
 
 const { data, refresh } = useLazyFetch<Page<EditorApplicationWithUser>>("/api/editor-applications", {
-  query: { page, pageSize, status },
+  query: { page, pageSize, status, type: typeQuery },
 })
+
+const typeFilterLabels: Record<ApplicationType | "ALL", string> = {
+  ALL: "Alle",
+  ...applicationTypeLabels,
+}
 
 const statusLabels: Record<EditorApplicationStatus, string> = {
   PENDING: "Offen",
@@ -39,7 +47,7 @@ async function decide(application: EditorApplicationWithUser, decision: "APPROVE
     toast({
       title: decision === "APPROVED" ? "Bewerbung angenommen" : "Bewerbung abgelehnt",
       description: decision === "APPROVED"
-        ? `${application.user.name} ist jetzt Editor.`
+        ? `${application.user.name} ist jetzt ${applicationTypeLabels[application.type]}.`
         : `Die Bewerbung von ${application.user.name} wurde abgelehnt.`,
       variant: "success",
     })
@@ -64,8 +72,19 @@ function formatDate(date: string | Date) {
   <div class="container py-10 mx-auto">
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
       <h1 class="text-2xl font-semibold">
-        Editor-Bewerbungen
+        Editor-/Reviewer-Bewerbungen
       </h1>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          v-for="(label, key) in typeFilterLabels"
+          :key="key"
+          :variant="type === key ? 'default' : 'outline'"
+          size="sm"
+          @click="type = key"
+        >
+          {{ label }}
+        </Button>
+      </div>
       <div class="flex gap-2">
         <Button
           v-for="(label, key) in statusLabels"
@@ -99,7 +118,10 @@ function formatDate(date: string | Date) {
                   {{ application.user.name }}
                 </p>
                 <Badge variant="outline">
-                  {{ capitalizeFirstLetter(application.user.role) }}
+                  {{ formatRoles(application.user) }}
+                </Badge>
+                <Badge variant="secondary">
+                  Bewerbung als {{ applicationTypeLabels[application.type] }}
                 </Badge>
               </div>
               <p class="text-sm text-muted-foreground">

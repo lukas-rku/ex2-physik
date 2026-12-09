@@ -1,7 +1,7 @@
 import type { ExperimentList, UserDetail } from "~~/shared/types"
 
 // selects the fields that should be able to influence the authorization
-type User = Pick<UserDetail, "id" | "role" | "emailVerified">
+type User = Pick<UserDetail, "id" | "role" | "isReviewer" | "emailVerified">
 type Experiment = Pick<ExperimentList, "userId" | "status">
 type File = { createdById: string | null }
 type ExperimentFile = { experimentSection: { experiment: Experiment } }
@@ -89,11 +89,13 @@ export const experimentSectionAbilities = everyoneSeeAdminEditCRUD
 export const editorApplicationAbilities = {
   getAll: isAdmin,
   put: isAdmin,
-  // only verified users without an elevated role can apply
+  // only verified users without an elevated role can apply as editor
   post: (user: User | null) => notNull(user) && user.emailVerified && user.role === "USER",
+  // verified users who are not yet reviewer can apply as reviewer (editors too, as both roles can be combined)
+  postReviewer: (user: User | null) => notNull(user) && user.emailVerified && !user.isReviewer && user.role !== "ADMIN",
   getOwn: notNull,
 } satisfies CRUD<never>
-& { getOwn?: Ability<[]> }
+& { postReviewer?: Ability<[]>, getOwn?: Ability<[]> }
 
 /** Abilities for experiments */
 export const experimentAbilities = {

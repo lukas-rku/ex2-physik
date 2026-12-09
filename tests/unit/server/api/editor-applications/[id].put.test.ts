@@ -1,12 +1,12 @@
 import { describe, expectTypeOf, vi, it, expect, beforeEach } from "vitest"
-import { pendingApplication } from "./data"
+import { pendingApplication, pendingReviewerApplication } from "./data"
 import endpoint from "~~/server/api/editor-applications/[id].put"
 import { users } from "~~/tests/helpers/auth"
 import * as u from "~~/tests/helpers/utils"
 import type { EndpointResult } from "~~/tests/helpers/utils"
 
 describe("Api Route PUT /api/editor-applications/{id}", () => {
-  const data = { ...pendingApplication, user: { role: "USER" } }
+  const data = { ...pendingApplication, user: { role: "USER", isReviewer: false } }
   const expected: EditorApplication = { ...pendingApplication, status: "APPROVED", reviewedById: users.admin.id }
   const createNotification = vi.fn()
   vi.stubGlobal("createNotification", createNotification)
@@ -51,6 +51,28 @@ describe("Api Route PUT /api/editor-applications/{id}", () => {
       prisma.editorApplication.findUnique = vi.fn().mockResolvedValue({ ...data, user: { role: "ADMIN" } })
       await endpoint(u.getEvent(context))
       expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
+    it("marks the user as reviewer on approval of a reviewer application without changing the role", async () => {
+      prisma.editorApplication.findUnique = vi.fn().mockResolvedValue({
+        ...pendingReviewerApplication,
+        user: { role: "EDITOR", isReviewer: false },
+      })
+      await endpoint(u.getEvent(context))
+      expect(prisma.user.update).toHaveBeenCalledTimes(1)
+      expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: data.userId }, data: { isReviewer: true } })
+      expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({ type: "REVIEWER_APPLICATION_APPROVED" }))
+    })
+
+    it("notifies about a rejected reviewer application", async () => {
+      prisma.editorApplication.findUnique = vi.fn().mockResolvedValue({
+        ...pendingReviewerApplication,
+        user: { role: "USER", isReviewer: false },
+      })
+      prisma.editorApplication.update = vi.fn().mockResolvedValue({ ...expected, status: "REJECTED" })
+      await endpoint(u.getEvent(u.extendContext(context, { body: { status: "REJECTED" } })))
+      expect(prisma.user.update).not.toHaveBeenCalled()
+      expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({ type: "REVIEWER_APPLICATION_REJECTED" }))
     })
 
     it("rejects already decided applications", async () => {

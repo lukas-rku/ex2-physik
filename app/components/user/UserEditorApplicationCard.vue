@@ -1,14 +1,36 @@
 <script setup lang="ts">
 import { toTypedSchema } from "@vee-validate/zod"
 import { useForm } from "vee-validate"
-import { editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
+import { applicationTypeLabels, editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
 import { useToast } from "@/components/ui/toast/use-toast"
+
+const props = withDefaults(defineProps<{
+  type?: ApplicationType
+}>(), {
+  type: "EDITOR",
+})
+
+const label = applicationTypeLabels[props.type]
+const isReviewerType = props.type === "REVIEWER"
 
 const { toast } = useToast()
 const user = await useUserOrThrowError()
-const canApply = await allows(editorApplicationAbilities.post)
+const canApply = await allows(isReviewerType ? editorApplicationAbilities.postReviewer : editorApplicationAbilities.post)
 
-const { data: application, refresh } = await useFetch<EditorApplication | null>("/api/editor-applications/mine")
+// Editors can only be users without an elevated role, reviewers can additionally be editors
+const showCard = computed(() => isReviewerType
+  ? !user.value.isReviewer && user.value.role !== "ADMIN"
+  : user.value.role === "USER",
+)
+
+const description = isReviewerType
+  ? "Reviewer begutachten eingereichte Versuche. Die Rolle kann zusätzlich zur Editor-Rolle vergeben werden."
+  : "Editoren überprüfen eingereichte Versuche und moderieren Kommentare."
+
+const { data: application, refresh } = await useFetch<EditorApplication | null>("/api/editor-applications/mine", {
+  query: { type: props.type },
+  key: `editor-application-mine-${props.type}`,
+})
 
 const isPending = computed(() => application.value?.status === "PENDING")
 
@@ -18,7 +40,7 @@ const serverError = ref("")
 
 const form = useForm({
   validationSchema: toTypedSchema(editorApplicationSchema),
-  initialValues: { motivation: "" },
+  initialValues: { type: props.type, motivation: "" },
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
@@ -27,14 +49,14 @@ const onSubmit = form.handleSubmit(async (values) => {
   try {
     await $fetch("/api/editor-applications", {
       method: "POST",
-      body: values,
+      body: { ...values, type: props.type },
     })
-    form.resetForm()
+    form.resetForm({ values: { type: props.type, motivation: "" } })
     open.value = false
     await refresh()
     toast({
       title: "Bewerbung gesendet",
-      description: "Deine Bewerbung als Editor wird von einem Admin geprüft.",
+      description: `Deine Bewerbung als ${label} wird von einem Admin geprüft.`,
       variant: "success",
     })
   } catch {
@@ -51,15 +73,15 @@ function formatDate(date: string | Date) {
 
 <template>
   <Card
-    v-if="user.role === 'USER'"
+    v-if="showCard"
     class="mt-4"
   >
     <CardContent class="p-6 text-center sm:text-start">
       <div class="text-xl">
-        Editor werden
+        {{ label }} werden
       </div>
       <p class="text-muted-foreground mt-2">
-        Editoren überprüfen eingereichte Versuche und moderieren Kommentare.
+        {{ description }}
       </p>
 
       <p
@@ -92,15 +114,15 @@ function formatDate(date: string | Date) {
             variant="outline"
             :disabled="!canApply"
           >
-            Als Editor bewerben
+            Als {{ label }} bewerben
           </Button>
         </DialogTrigger>
 
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Als Editor bewerben</DialogTitle>
+            <DialogTitle>Als {{ label }} bewerben</DialogTitle>
             <DialogDescription class="text-muted-foreground">
-              Erzähle kurz, warum du Editor werden möchtest. Ein Admin prüft deine Bewerbung.
+              Erzähle kurz, warum du {{ label }} werden möchtest. Ein Admin prüft deine Bewerbung.
             </DialogDescription>
           </DialogHeader>
 
@@ -117,7 +139,7 @@ function formatDate(date: string | Date) {
                 <FormControl>
                   <Textarea
                     v-bind="componentField"
-                    placeholder="Warum möchtest du Editor werden?"
+                    :placeholder="`Warum möchtest du ${label} werden?`"
                     rows="6"
                   />
                 </FormControl>

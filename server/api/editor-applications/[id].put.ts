@@ -1,5 +1,5 @@
 import { authorizeUser } from "~~/server/utils/authorization"
-import { editorApplicationDecisionSchema } from "~~/shared/schemas/editorApplication.schema"
+import { applicationTypeLabels, editorApplicationDecisionSchema } from "~~/shared/schemas/editorApplication.schema"
 import { editorApplicationAbilities } from "~~/shared/utils/abilities"
 import { getIdPrismaWhereClause } from "~~/server/utils/prisma"
 
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   const application = await nullTo404(async () =>
     await prisma.editorApplication.findUnique({
       where,
-      include: { user: { select: { role: true } } },
+      include: { user: { select: { role: true, isReviewer: true } } },
     }),
   )
 
@@ -24,28 +24,42 @@ export default defineEventHandler(async (event) => {
       where,
       data: { status, reviewedById: admin.id },
     })
-    // Only promote plain users, never demote an admin
-    if (status === "APPROVED" && application.user.role === "USER") {
-      await tx.user.update({
-        where: { id: application.userId },
-        data: { role: "EDITOR" },
-      })
+    if (status === "APPROVED") {
+      if (application.type === "REVIEWER") {
+        // The reviewer role is independent of the user role
+        if (!application.user.isReviewer) {
+          await tx.user.update({
+            where: { id: application.userId },
+            data: { isReviewer: true },
+          })
+        }
+      } else if (application.user.role === "USER") {
+        // Only promote plain users, never demote an admin
+        await tx.user.update({
+          where: { id: application.userId },
+          data: { role: "EDITOR" },
+        })
+      }
     }
     return result
   })
 
+  const isReviewer = application.type === "REVIEWER"
+  const label = applicationTypeLabels[application.type]
   await createNotification({
     userId: application.userId,
     ...(status === "APPROVED"
       ? {
-          type: "EDITOR_APPLICATION_APPROVED",
-          title: "Editor-Bewerbung angenommen",
-          message: "Deine Bewerbung als Editor wurde angenommen. Du kannst jetzt Versuche überprüfen.",
+          type: isReviewer ? "REVIEWER_APPLICATION_APPROVED" : "EDITOR_APPLICATION_APPROVED",
+          title: `${label}-Bewerbung angenommen`,
+          message: isReviewer
+            ? "Deine Bewerbung als Reviewer wurde angenommen."
+            : "Deine Bewerbung als Editor wurde angenommen. Du kannst jetzt Versuche überprüfen.",
         }
       : {
-          type: "EDITOR_APPLICATION_REJECTED",
-          title: "Editor-Bewerbung abgelehnt",
-          message: "Deine Bewerbung als Editor wurde leider abgelehnt.",
+          type: isReviewer ? "REVIEWER_APPLICATION_REJECTED" : "EDITOR_APPLICATION_REJECTED",
+          title: `${label}-Bewerbung abgelehnt`,
+          message: `Deine Bewerbung als ${label} wurde leider abgelehnt.`,
         }),
     link: "/profile",
   })
@@ -55,7 +69,7 @@ export default defineEventHandler(async (event) => {
 
 defineRouteMeta({
   openAPI: {
-    description: "Approve or reject an editor application (admins only). Approving sets the user's role to EDITOR.",
+    description: "Approve or reject an editor or reviewer application (admins only). Approving an editor application sets the user's role to EDITOR, approving a reviewer application marks the user as reviewer.",
     tags: ["EditorApplication"],
     parameters: [
       {

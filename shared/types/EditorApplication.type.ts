@@ -1,13 +1,14 @@
-import type { EditorApplicationStatus } from "@prisma/client"
+import type { ApplicationType, EditorApplicationStatus } from "@prisma/client"
 
-export type { EditorApplicationStatus }
+export type { ApplicationType, EditorApplicationStatus }
 
 /**
- * An application of a user to become an editor.
+ * An application of a user to become an editor or a reviewer.
  */
 export interface EditorApplication {
   id: string
   userId: string
+  type: ApplicationType
   motivation: string
   status: EditorApplicationStatus
   reviewedById: string | null
@@ -24,5 +25,6 @@ export interface EditorApplicationWithUser extends EditorApplication {
     name: string
     email: string
     role: UserRole
+    isReviewer: boolean
   }
 }
