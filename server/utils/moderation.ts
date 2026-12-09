@@ -1,10 +1,10 @@
 import { UserRole } from "@prisma/client"
 
 /**
- * Fetches all IDs of moderators and admins
+ * Fetches all IDs of editors and admins
  */
-export async function getModeratorIds(excludeId?: string | null): Promise<string[]> {
-  const moderators = await prisma.user.findMany({
+export async function getEditorIds(excludeId?: string | null): Promise<string[]> {
+  const editors = await prisma.user.findMany({
     where: {
       role: { in: [UserRole.EDITOR, UserRole.ADMIN] },
       ...(excludeId ? { id: { not: excludeId } } : {}),
@@ -12,5 +12,5 @@ export async function getModeratorIds(excludeId?: string | null): Promise<string
     select: { id: true },
   })
 
-  return (moderators || []).map(m => m.id)
+  return (editors || []).map(editor => editor.id)
 }
