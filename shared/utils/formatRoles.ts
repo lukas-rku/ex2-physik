@@ -1,14 +1,8 @@
 /**
- * Formats the roles of a user for display, e.g. "Editor, Reviewer".
- * The reviewer role is independent of the user role, a plain user who is reviewer is shown as "Reviewer".
+ * Formats the roles of a user for display: "User", "Reviewer", "Editor", "Reviewer, Editor" or "Admin".
  */
 export default function formatRoles(user: { role: string, isReviewer?: boolean | null }): string {
-  const roles: string[] = []
-  if (user.role !== "USER" || !user.isReviewer) {
-    roles.push(capitalizeFirstLetter(user.role))
-  }
-  if (user.isReviewer) {
-    roles.push("Reviewer")
-  }
-  return roles.join(", ")
+  if (user.role === "ADMIN") return "Admin"
+  if (user.role === "EDITOR") return user.isReviewer ? "Reviewer, Editor" : "Editor"
+  return user.isReviewer ? "Reviewer" : "User"
 }

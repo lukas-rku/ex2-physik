@@ -26,8 +26,8 @@ export default defineEventHandler(async (event) => {
     })
     if (status === "APPROVED") {
       if (application.type === "REVIEWER") {
-        // The reviewer role is independent of the user role
-        if (!application.user.isReviewer) {
+        // The reviewer role is independent of the user role, admins are never reviewers
+        if (!application.user.isReviewer && application.user.role !== "ADMIN") {
           await tx.user.update({
             where: { id: application.userId },
             data: { isReviewer: true },

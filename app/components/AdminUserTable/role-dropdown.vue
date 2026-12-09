@@ -11,126 +11,109 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: "changed", updated: { role?: UserRole, isReviewer?: boolean }): void
+  (e: "changed", updated: { role: UserRole, isReviewer: boolean }): void
 }>()
+
+type RoleOption = "USER" | "REVIEWER" | "EDITOR" | "REVIEWER_EDITOR" | "ADMIN"
+
+// A user can be reviewer, editor or both. Admins are never reviewers.
+const roleOptions: Record<RoleOption, { role: UserRole, isReviewer: boolean }> = {
+  USER: { role: "USER", isReviewer: false },
+  REVIEWER: { role: "USER", isReviewer: true },
+  EDITOR: { role: "EDITOR", isReviewer: false },
+  REVIEWER_EDITOR: { role: "EDITOR", isReviewer: true },
+  ADMIN: { role: "ADMIN", isReviewer: false },
+}
+
+function toOption(role: UserRole, isReviewer: boolean): RoleOption {
+  if (role === "ADMIN") return "ADMIN"
+  if (role === "EDITOR") return isReviewer ? "REVIEWER_EDITOR" : "EDITOR"
+  return isReviewer ? "REVIEWER" : "USER"
+}
 
 const user = await useUser()
 const canChangeRole = computed(() => user.value?.id !== props.id)
 
-const position = ref<UserRole>(props.role)
-const reviewer = ref<boolean>(props.isReviewer)
+const current = ref<RoleOption>(toOption(props.role, props.isReviewer))
 
-watch(() => props.role, (newVal) => {
-  position.value = newVal
-})
-watch(() => props.isReviewer, (newVal) => {
-  reviewer.value = newVal
+watch(() => [props.role, props.isReviewer] as const, ([role, isReviewer]) => {
+  current.value = toOption(role, isReviewer)
 })
 
-const rolesLabel = computed(() => formatRoles({ role: position.value, isReviewer: reviewer.value }))
+const currentLabel = computed(() => formatRoles(roleOptions[current.value]))
 
-// Demoting an editor to a user or revoking the reviewer role requires a reason, entered in a dialog
-const revocation = ref<"EDITOR" | "REVIEWER" | null>(null)
+// Taking away the editor or reviewer role requires a reason, entered in a dialog
+const pendingOption = ref<RoleOption | null>(null)
 const reasonDialogOpen = computed({
-  get: () => revocation.value !== null,
+  get: () => pendingOption.value !== null,
   set: (open: boolean) => {
-    if (!open) revocation.value = null
+    if (!open) pendingOption.value = null
   },
 })
-const revokedLabel = computed(() => revocation.value === "REVIEWER" ? "Reviewer" : "Editor")
 const reason = ref("")
 const saving = ref(false)
 
-function onRoleSelected(newVal: string) {
-  const role = newVal as UserRole
-  if (role === position.value) return
-
-  if (position.value === "EDITOR" && role === "USER") {
-    reason.value = ""
-    revocation.value = "EDITOR"
-    return
-  }
-
-  updateRole(role)
+/** The roles that are taken away when switching from the current option to the given one */
+function revokedRoles(option: RoleOption): string[] {
+  const from = roleOptions[current.value]
+  const to = roleOptions[option]
+  const revoked: string[] = []
+  if (to.role === "ADMIN") return revoked // promotion, not a demotion
+  if (from.isReviewer && !to.isReviewer) revoked.push("Reviewer")
+  if (from.role === "EDITOR" && to.role === "USER") revoked.push("Editor")
+  return revoked
 }
 
-function onReviewerToggled(checked: boolean) {
-  if (checked === reviewer.value) return
+const pendingRevokedLabel = computed(() =>
+  pendingOption.value ? revokedRoles(pendingOption.value).join("- und ") : "",
+)
 
-  if (!checked) {
+function onRoleSelected(newVal: string) {
+  const option = newVal as RoleOption
+  if (option === current.value) return
+
+  if (revokedRoles(option).length > 0) {
     reason.value = ""
-    revocation.value = "REVIEWER"
+    pendingOption.value = option
     return
   }
 
-  updateReviewer(true)
+  updateRole(option)
 }
 
 async function confirmRevocation() {
   const trimmed = reason.value.trim()
-  if (!trimmed) return
-  const success = revocation.value === "REVIEWER"
-    ? await updateReviewer(false, trimmed)
-    : await updateRole("USER", trimmed)
+  if (!trimmed || !pendingOption.value) return
+  const success = await updateRole(pendingOption.value, trimmed)
   if (success) {
-    revocation.value = null
+    pendingOption.value = null
   }
 }
 
-function showError() {
-  toast({
-    title: "Fehler beim Ändern der Rolle",
-    description: "Die Rolle konnte nicht aktualisiert werden. Bitte versuche es erneut.",
-    variant: "destructive",
-  })
-}
-
-async function updateRole(role: UserRole, demotionReason?: string): Promise<boolean> {
+async function updateRole(option: RoleOption, revocationReason?: string): Promise<boolean> {
+  const { role, isReviewer } = roleOptions[option]
   saving.value = true
   try {
     await $fetch(`/api/users/${props.id}/role`, {
       method: "PUT",
-      body: { role, reason: demotionReason },
+      body: { role, isReviewer, reason: revocationReason },
     })
 
-    position.value = role
-    emit("changed", { role })
+    current.value = option
+    emit("changed", { role, isReviewer })
 
     toast({
       title: "Rolle geändert",
-      description: `${props.name}'s Rolle wurde erfolgreich zu ${capitalizeFirstLetter(role)} geändert.`,
+      description: `${props.name}'s Rolle wurde erfolgreich zu ${formatRoles({ role, isReviewer })} geändert.`,
       variant: "success",
     })
     return true
   } catch {
-    showError()
-    return false
-  } finally {
-    saving.value = false
-  }
-}
-
-async function updateReviewer(isReviewer: boolean, revocationReason?: string): Promise<boolean> {
-  saving.value = true
-  try {
-    await $fetch(`/api/users/${props.id}/reviewer`, {
-      method: "PUT",
-      body: { isReviewer, reason: revocationReason },
-    })
-
-    reviewer.value = isReviewer
-    emit("changed", { isReviewer })
-
     toast({
-      title: "Rolle geändert",
-      description: isReviewer
-        ? `${props.name} ist jetzt Reviewer.`
-        : `${props.name} ist kein Reviewer mehr.`,
-      variant: "success",
+      title: "Fehler beim Ändern der Rolle",
+      description: "Die Rolle konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+      variant: "destructive",
     })
-    return true
-  } catch {
-    showError()
     return false
   } finally {
     saving.value = false
@@ -143,7 +126,7 @@ async function updateReviewer(isReviewer: boolean, revocationReason?: string): P
     <DropdownMenu>
       <DropdownMenuTrigger>
         <div class="flex flex-nowrap">
-          <span>{{ rolesLabel }}</span>
+          <span>{{ currentLabel }}</span>
           <Icon
             v-if="canChangeRole"
             size="1.2em"
@@ -157,26 +140,17 @@ async function updateReviewer(isReviewer: boolean, revocationReason?: string): P
         class="w-56"
       >
         <DropdownMenuRadioGroup
-          :model-value="position"
+          :model-value="current"
           @update:model-value="onRoleSelected"
         >
-          <DropdownMenuRadioItem value="USER">
-            User
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="EDITOR">
-            Editor
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="ADMIN">
-            Admin
+          <DropdownMenuRadioItem
+            v-for="(option, key) in roleOptions"
+            :key="key"
+            :value="key"
+          >
+            {{ formatRoles(option) }}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          :checked="reviewer"
-          @update:checked="onReviewerToggled"
-        >
-          Reviewer
-        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
 
@@ -186,14 +160,9 @@ async function updateReviewer(isReviewer: boolean, revocationReason?: string): P
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{{ revokedLabel }}-Rolle entziehen</DialogTitle>
+          <DialogTitle>{{ pendingRevokedLabel }}-Rolle entziehen</DialogTitle>
           <DialogDescription class="text-muted-foreground">
-            <template v-if="revocation === 'REVIEWER'">
-              {{ props.name }} wird die Reviewer-Rolle entzogen.
-            </template>
-            <template v-else>
-              {{ props.name }} wird von Editor zu User herabgestuft.
-            </template>
+            {{ props.name }} wird die {{ pendingRevokedLabel }}-Rolle entzogen.
             Die Begründung wird {{ props.name }} als Benachrichtigung geschickt.
           </DialogDescription>
         </DialogHeader>
@@ -207,7 +176,7 @@ async function updateReviewer(isReviewer: boolean, revocationReason?: string): P
             <Textarea
               id="demotion-reason"
               v-model="reason"
-              :placeholder="`Warum wird die ${revokedLabel}-Rolle entzogen?`"
+              :placeholder="`Warum wird die ${pendingRevokedLabel}-Rolle entzogen?`"
               rows="5"
             />
           </div>
@@ -226,7 +195,7 @@ async function updateReviewer(isReviewer: boolean, revocationReason?: string): P
               variant="destructive"
               :disabled="saving || !reason.trim()"
             >
-              {{ revocation === 'REVIEWER' ? 'Entziehen' : 'Herabstufen' }}
+              Herabstufen
             </Button>
           </DialogFooter>
         </form>
