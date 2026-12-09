@@ -85,6 +85,16 @@ export const experimentCommentAbilities = {
 /** Abilities for experimentSections */
 export const experimentSectionAbilities = everyoneSeeAdminEditCRUD
 
+/** Abilities for editor applications */
+export const editorApplicationAbilities = {
+  getAll: isAdmin,
+  put: isAdmin,
+  // only verified users without an elevated role can apply
+  post: (user: User | null) => notNull(user) && user.emailVerified && user.role === "USER",
+  getOwn: notNull,
+} satisfies CRUD<never>
+& { getOwn?: Ability<[]> }
+
 /** Abilities for experiments */
 export const experimentAbilities = {
   get: (user, experiment) =>

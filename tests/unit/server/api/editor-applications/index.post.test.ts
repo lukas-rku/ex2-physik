@@ -1,0 +1,52 @@
+import { describe, expectTypeOf, vi, it, expect, beforeEach } from "vitest"
+import { pendingApplication } from "./data"
+import endpoint from "~~/server/api/editor-applications/index.post"
+import { users } from "~~/tests/helpers/auth"
+import * as u from "~~/tests/helpers/utils"
+import type { EndpointResult } from "~~/tests/helpers/utils"
+
+describe("Api Route POST /api/editor-applications", () => {
+  const data = pendingApplication
+  const expected = data
+  const notifyAdmins = vi.fn()
+  vi.stubGlobal("notifyAdmins", notifyAdmins)
+
+  const context = u.getTestContext({
+    data,
+    expected,
+    endpoint,
+    body: { motivation: data.motivation },
+    user: users.user,
+  })
+
+  beforeEach(() => {
+    prisma.editorApplication.findFirst = vi.fn().mockResolvedValue(null)
+    prisma.editorApplication.create = vi.fn().mockResolvedValue(data)
+    notifyAdmins.mockClear()
+  })
+
+  {
+    expectTypeOf<EndpointResult<typeof endpoint>>().toEqualTypeOf<EditorApplication>()
+    u.testSuccess(context)
+
+    it("notifies admins", async () => {
+      await endpoint(u.getEvent(context))
+      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "EDITOR_APPLICATION_NEW" }))
+    })
+
+    it("rejects a second pending application", async () => {
+      prisma.editorApplication.findFirst = vi.fn().mockResolvedValue({ id: data.id })
+      await u.expectErrorObjectMatching(context, { statusCode: 409 })
+      expect(prisma.editorApplication.create).not.toHaveBeenCalled()
+    })
+
+    u.testZodFail(context, [
+      { body: {} },
+      { body: { motivation: "zu kurz" } },
+      { body: { motivation: "x".repeat(2001) } },
+    ])
+
+    // needs to be last, because it changes the user mock
+    u.testAuthFail(context, [users.guest, users.unverified, users.mod, users.admin])
+  }
+})

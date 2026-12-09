@@ -46,3 +46,27 @@ export async function notifyModerators(
     })),
   })
 }
+
+/**
+ * Creates notifications for all admins.
+ */
+export async function notifyAdmins(
+  options: Omit<CreateNotificationOptions, "userId">,
+) {
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN" },
+    select: { id: true },
+  })
+
+  if (admins.length === 0) return
+
+  await prisma.notification.createMany({
+    data: admins.map(admin => ({
+      userId: admin.id,
+      type: options.type,
+      title: options.title,
+      message: options.message,
+      link: options.link,
+    })),
+  })
+}

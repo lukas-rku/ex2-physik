@@ -314,6 +314,9 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
       </CardContent>
     </Card>
 
+    <!-- Editor Application -->
+    <UserEditorApplicationCard />
+
     <!-- Review Experiments -->
     <Card
       v-if="canReviewExperiments"
@@ -579,6 +582,11 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
           <NuxtLink to="/admin/categories">
             <Button variant="outline">
               Kategorien verwalten
+            </Button>
+          </NuxtLink>
+          <NuxtLink to="/admin/editor-applications">
+            <Button variant="outline">
+              Editor-Bewerbungen
             </Button>
           </NuxtLink>
         </div>
