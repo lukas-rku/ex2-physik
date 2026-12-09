@@ -21,6 +21,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "User not found" })
   }
 
+  if (target.role === "ADMIN") {
+    throw createError({ status: 400, message: "Cannot ban an admin user" })
+  }
+
   // Guard: already banned
   if (target.banned) {
     return {
@@ -73,6 +77,7 @@ export const routeMeta = defineRouteMeta({
         },
       },
       401: { description: "Unauthorized" },
+      400: { description: "Cannot ban an admin user" },
       404: { description: "User not found" },
     },
   },

@@ -32,6 +32,17 @@ describe("Api Route PUT /api/users/{id}", () => {
     u.testIdFails(context)
     u.testAuthFail(context, [users.guest, users.user, users.mod])
 
+    it("prevents promoting a user to admin", async () => {
+      prisma.user.update = vi.fn()
+      const event = u.getEvent({
+        ...context,
+        body: { role: "ADMIN" },
+      })
+
+      await expect(endpoint(event)).rejects.toThrow("Cannot promote users to admin")
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
     it("prevents demoting an admin even when other admins remain", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "ADMIN" })
       prisma.user.count = vi.fn().mockResolvedValueOnce(2)

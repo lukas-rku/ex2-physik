@@ -14,6 +14,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 400, message: "Invalid role" })
   }
 
+  if (newRole === "ADMIN") {
+    throw createError({ status: 403, message: "Cannot promote users to admin" })
+  }
+
   const target = await prisma.user.findUnique({ where })
   if (!target) {
     throw createError({ status: 404, message: "User not found" })
@@ -53,7 +57,7 @@ defineRouteMeta({
         "application/json": {
           schema: {
             type: "object",
-            properties: { role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] } },
+            properties: { role: { type: "string", enum: ["USER", "EDITOR"] } },
             required: ["role"],
           },
         },
@@ -62,6 +66,7 @@ defineRouteMeta({
     responses: {
       200: { description: "Role updated" },
       400: { description: "Invalid input or admin demotion forbidden" },
+      403: { description: "Admin promotion forbidden" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },
