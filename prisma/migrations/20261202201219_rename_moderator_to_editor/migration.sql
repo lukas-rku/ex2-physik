@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "UserRole" RENAME VALUE 'MODERATOR' TO 'EDITOR';

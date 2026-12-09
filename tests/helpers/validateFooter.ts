@@ -27,12 +27,12 @@ import { expect } from "@nuxt/test-utils/playwright"
  */
 export async function validateFooter(page: Page): Promise<void> {
   // Locate the footer
-  const footer = page.locator("footer.bg-muted.text-muted-foreground")
+  const footer = page.locator("footer.border-t.bg-background.text-muted-foreground")
   await expect(footer).toBeVisible()
 
   // Verify current year is displayed
   const currentYear = new Date().getFullYear().toString()
-  await expect(footer.locator("p")).toContainText(`© ${currentYear} ViPDA`)
+  await expect(footer.locator("p")).toContainText(`© ${currentYear} EX2Physik`)
 
   // Verify links and their text
   const links = footer.locator("ul li a")
@@ -54,7 +54,7 @@ export async function validateFooter(page: Page): Promise<void> {
   }
 
   // Verify the GitHub link
-  const githubLink = footer.locator("a[href=\"https://github.com/PhyExDB/PhyExDB\"]")
+  const githubLink = footer.locator("a[href=\"https://github.com/lukas-rku/ex2-physik\"]")
   await expect(githubLink).toBeVisible()
   await expect(githubLink).toHaveAttribute("target", "_blank")
 

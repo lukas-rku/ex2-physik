@@ -45,6 +45,12 @@
     --sidebar-accent-foreground: 0 0% 9.05%;
     --sidebar-border: 0 0% 89.82%;
     --sidebar-ring: 0 0% 63.02%;
+    --brand-accent: 142 65% 34%;
+    --orbit-stroke: 148 28% 34% / 0.32;
+    --orbit-stroke-secondary: 148 24% 38% / 0.22;
+    --orbit-dot-grid: 0 0% 0% / 0.08;
+    --orbit-particle: 145 55% 28%;
+    --orbit-particle-glow: 145 55% 35% / 0.4;
   }
 
   .dark {
@@ -88,6 +94,12 @@
     --sidebar-accent-foreground: 0 0% 98.03%;
     --sidebar-border: 0 0% 18.15%;
     --sidebar-ring: 0 0% 45.15%;
+    --brand-accent: 142 58% 43%;
+    --orbit-stroke: 145 16% 62% / 0.68;
+    --orbit-stroke-secondary: 145 14% 55% / 0.56;
+    --orbit-dot-grid: 0 0% 100% / 0.075;
+    --orbit-particle: 0 0% 100%;
+    --orbit-particle-glow: 0 0% 100% / 0.65;
   }
 }
 
