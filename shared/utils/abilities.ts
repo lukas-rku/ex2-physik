@@ -20,7 +20,7 @@ function notNull<T>(a: T | null) {
   return a !== null
 }
 const isAdmin = (user: UserDetail | null) => notNull(user) && user.role === "ADMIN"
-const minModerator = (user: User | null) => notNull(user) && (user.role === "EDITOR" || user.role === "ADMIN")
+const minEditor = (user: User | null) => notNull(user) && (user.role === "EDITOR" || user.role === "ADMIN")
 const verified = (user: User | null) => notNull(user) && user.emailVerified
 const everyone = defineAbility(_ => true)
 function userId<T>(extractUserId: (t: T) => string | null) {
@@ -29,8 +29,8 @@ function userId<T>(extractUserId: (t: T) => string | null) {
 function adminOrUserId<T>(extractUserId: (t: T) => string | null): Ability<[T]> {
   return defineAbility((user, t: T) => isAdmin(user) || user?.id === extractUserId(t))
 }
-function modOrUserId<T>(extractUserId: (t: T) => string | null): Ability<[T]> {
-  return defineAbility((user, t: T) => minModerator(user) || user?.id === extractUserId(t))
+function editorOrUserId<T>(extractUserId: (t: T) => string | null): Ability<[T]> {
+  return defineAbility((user, t: T) => minEditor(user) || user?.id === extractUserId(t))
 }
 
 const isAdminCRUD = {
@@ -74,12 +74,12 @@ export const experimentCommentAbilities = {
   ) satisfies Ability<[{ commentsEnabled: boolean }]>,
   delete: ((user, comment) =>
     notNull(user) && (
-      minModerator(user)
+      minEditor(user)
       || user.id === comment.experiment?.userId
       || user.id === comment.userId
     )
   ) satisfies Ability<[Comment]>,
-  enable: modOrUserId(e => e.userId) satisfies Ability<[Experiment]>,
+  enable: editorOrUserId(e => e.userId) satisfies Ability<[Experiment]>,
 }
 
 /** Abilities for experimentSections */
@@ -92,7 +92,7 @@ export const experimentAbilities = {
     || (
       notNull(user) && (
         user.id === experiment.userId
-        || (minModerator(user) && experiment.status === "IN_REVIEW")
+        || (minEditor(user) && experiment.status === "IN_REVIEW")
       )
     ),
   put: (user, experiment) => notNull(user) && (
@@ -100,7 +100,7 @@ export const experimentAbilities = {
   ),
   post: verified,
   listOwn: notNull,
-  review: minModerator,
+  review: minEditor,
   rate: verified,
   report: verified,
   delete: adminOrUserId(experiment => experiment.userId),
