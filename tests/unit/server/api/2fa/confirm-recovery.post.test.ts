@@ -5,15 +5,17 @@ import { users } from "~~/tests/helpers/auth"
 import { getEvent } from "~~/tests/helpers/utils"
 
 const pending = vi.hoisted(() => ({
-  data: { secret: "", recoveryCodes: [] as string[] },
+  data: { secret: "", recoveryCodes: [] as string[], previousSecret: undefined as string | undefined },
   clear: vi.fn(),
 }))
 const confirmSession = vi.hoisted(() => vi.fn())
+const verifySession = vi.hoisted(() => vi.fn().mockReturnValue("current-session"))
 
 vi.mock("~~/server/utils/twofa", async importOriginal => ({
   ...await importOriginal<typeof import("~~/server/utils/twofa")>(),
   pendingTwofaSetup: vi.fn(() => pending),
   confirmTwofaSession: confirmSession,
+  requireTwofaVerification: verifySession,
 }))
 
 describe("Confirming saved 2FA recovery codes", () => {
@@ -22,7 +24,7 @@ describe("Confirming saved 2FA recovery codes", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    pending.data = { secret: "pending-secret", recoveryCodes: [code] }
+    pending.data = { secret: "pending-secret", recoveryCodes: [code], previousSecret: undefined }
     vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 1 })
   })
 
@@ -57,5 +59,29 @@ describe("Confirming saved 2FA recovery codes", () => {
     expect(verifyRecoveryCode(code, hashes[0]!)).toBe(true)
     expect(confirmSession).toHaveBeenCalledWith(event, users.user.id)
     expect(pending.clear).toHaveBeenCalledOnce()
+  })
+
+  it("atomically replaces the old factor and revokes other sessions", async () => {
+    pending.data.previousSecret = "old-secret"
+    const tx = {
+      user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      session: { deleteMany: vi.fn() },
+    }
+    prisma.$transaction = vi.fn(callback => callback(tx))
+
+    await expect(endpoint(event)).resolves.toEqual({ confirmed: true })
+    expect(verifySession).toHaveBeenCalledWith(event, users.user.id)
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: users.user.id, twoFactorEnabled: true, twoFactorSecret: "old-secret" },
+      data: { twoFactorSecret: "pending-secret", twoFactorRecoveryCodes: [expect.any(String)] },
+    })
+    expect(tx.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: users.user.id, token: { not: "current-session" } },
+    })
+
+    tx.user.updateMany.mockResolvedValueOnce({ count: 0 })
+    tx.session.deleteMany.mockClear()
+    await expect(endpoint(event)).rejects.toMatchObject({ statusCode: 409 })
+    expect(tx.session.deleteMany).not.toHaveBeenCalled()
   })
 })

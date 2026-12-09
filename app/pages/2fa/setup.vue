@@ -1,10 +1,16 @@
 <script setup lang="ts">
 definePageMeta({ title: "Zwei-Faktor-Authentifizierung einrichten", layout: "auth" })
 
+const route = useRoute()
+const { client } = useAuth()
+const replacement = computed(() => route.query.replace === "1")
 const qr = ref("")
+const secret = ref("")
 const code = ref("")
 const codes = ref<string[]>([])
+const revealed = ref(false)
 const saved = ref(false)
+const cancelled = ref(false)
 const busy = ref(false)
 const error = ref("")
 const copyStatus = ref("")
@@ -14,13 +20,16 @@ async function loadSetup() {
   error.value = ""
   try {
     const status = await $fetch("/api/2fa/status")
-    if (status.enabled) {
+    if (status.enabled && (!replacement.value || status.required)) {
       await navigateTo(status.required ? "/2fa/challenge" : "/profile")
       return
     }
     const setup = await $fetch("/api/2fa/setup", { retry: 0 })
-    if (setup.recoveryCodes) codes.value = setup.recoveryCodes
-    else qr.value = setup.qrDataUrl
+    if ("recoveryCodes" in setup) codes.value = setup.recoveryCodes
+    else {
+      qr.value = setup.qrDataUrl
+      secret.value = setup.secret
+    }
   } catch {
     error.value = "Die Einrichtung konnte nicht geladen werden."
   } finally {
@@ -40,6 +49,7 @@ async function confirmCode() {
     const result = await $fetch("/api/2fa/enable", { method: "POST", body: { code: code.value } })
     codes.value = result.recoveryCodes
     qr.value = ""
+    secret.value = ""
     code.value = ""
   } catch {
     error.value = "Bestätigung fehlgeschlagen. Prüfe den aktuellen Code deiner App und versuche es erneut."
@@ -71,7 +81,29 @@ async function copyCodes() {
   }
 }
 
-onBeforeRouteLeave(() => !codes.value.length || saved.value)
+async function cancelSetup() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ""
+  try {
+    if (replacement.value) {
+      await $fetch("/api/2fa/cancel-replacement", { method: "POST" })
+      cancelled.value = true
+      await navigateTo("/profile", { replace: true })
+    } else {
+      const { error: signOutError } = await client.signOut()
+      if (signOutError) throw signOutError
+      cancelled.value = true
+      await navigateTo(route.query.source === "registration" ? "/register" : "/login", { external: true, replace: true })
+    }
+  } catch {
+    error.value = "Der Vorgang konnte nicht abgebrochen werden. Bitte versuche es erneut."
+  } finally {
+    busy.value = false
+  }
+}
+
+onBeforeRouteLeave(() => cancelled.value || !codes.value.length || saved.value)
 </script>
 
 <template>
@@ -82,57 +114,84 @@ onBeforeRouteLeave(() => !codes.value.length || saved.value)
     <CardContent class="grid gap-4">
       <template v-if="codes.length">
         <p>Bewahre diese Codes sicher auf. Damit kannst du dich anmelden, wenn du den Zugriff auf deine Authenticator-App verlierst.</p>
-        <ul class="grid grid-cols-2 gap-2 font-mono">
+        <ul
+          class="grid grid-cols-2 gap-2 font-mono"
+          :class="{ 'blur-sm select-none': !revealed }"
+          :aria-hidden="!revealed"
+        >
           <li
-            v-for="item in codes"
-            :key="item"
+            v-for="(item, index) in codes"
+            :key="index"
           >
-            {{ item }}
+            {{ revealed ? item : "•••••-•••••" }}
           </li>
         </ul>
         <Button
+          v-if="!revealed"
           variant="outline"
-          @click="copyCodes"
+          @click="revealed = true"
         >
-          Alle kopieren
+          Wiederherstellungscodes anzeigen
         </Button>
-        <a
-          class="underline"
-          :href="'data:text/plain;charset=utf-8,' + encodeURIComponent(codes.join('\n'))"
-          download="wiederherstellungscodes.txt"
-        >Als .txt herunterladen</a>
-        <p
-          v-if="copyStatus"
-          role="status"
-        >
-          {{ copyStatus }}
-        </p>
-        <label><input
-          v-model="saved"
-          type="checkbox"
-        > Ich habe meine Wiederherstellungscodes gespeichert.</label>
-        <Button
-          :disabled="!saved || busy"
-          @click="finishSetup"
-        >
-          Weiter
-        </Button>
+        <template v-else>
+          <Button
+            variant="outline"
+            @click="copyCodes"
+          >
+            Alle kopieren
+          </Button>
+          <a
+            class="underline"
+            :href="'data:text/plain;charset=utf-8,' + encodeURIComponent(codes.join('\n'))"
+            download="wiederherstellungscodes.txt"
+          >Als .txt herunterladen</a>
+          <p
+            v-if="copyStatus"
+            role="status"
+          >
+            {{ copyStatus }}
+          </p>
+          <label><input
+            v-model="saved"
+            type="checkbox"
+          > Ich habe meine Wiederherstellungscodes gespeichert.</label>
+          <Button
+            :disabled="!saved || busy"
+            @click="finishSetup"
+          >
+            Weiter
+          </Button>
+        </template>
       </template>
       <form
         v-else-if="qr"
         class="grid gap-4"
         @submit.prevent="confirmCode"
       >
-        <p>Scanne den QR-Code mit deiner Authenticator-App.</p>
+        <ol class="list-decimal space-y-1 pl-5 text-sm">
+          <li>Öffne deine Authenticator-App und füge über „+“ ein Konto hinzu.</li>
+          <li>Scanne den QR-Code oder wähle in der App die manuelle Eingabe. Verwende den Schlüssel unten und wähle „zeitbasiert“ (TOTP).</li>
+          <li>Gib den aktuellen sechsstelligen Code aus der App ein.</li>
+        </ol>
         <img
           :src="qr"
           alt="QR-Code für deine Authenticator-App"
-          class="mx-auto"
+          class="mx-auto max-w-full"
         >
+        <div class="grid gap-1">
+          <label for="setup-secret">Schlüssel zur manuellen Eingabe</label>
+          <Input
+            id="setup-secret"
+            :model-value="secret"
+            class="font-mono"
+            readonly
+          />
+        </div>
         <label for="setup-code">Sechsstelliger Code aus der App</label>
         <Input
           id="setup-code"
           v-model="code"
+          placeholder="6 Ziffern aus der App, z.B. 123456"
           inputmode="numeric"
           autocomplete="one-time-code"
           maxlength="6"
@@ -163,6 +222,13 @@ onBeforeRouteLeave(() => !codes.value.length || saved.value)
         @click="loadSetup"
       >
         Erneut versuchen
+      </Button>
+      <Button
+        variant="outline"
+        :disabled="busy"
+        @click="cancelSetup"
+      >
+        Vorgang abbrechen
       </Button>
     </CardContent>
   </Card>

@@ -12,7 +12,7 @@ describe("Api Route POST /api/2fa/recoveries", () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     await mockReadBody({ code: "123456" })
-    prisma.user.update = vi.fn().mockResolvedValue(userWith2faEnabled)
+    prisma.user.updateMany = vi.fn().mockResolvedValue({ count: 1 })
     // Set recovery codes specifically for this test
     const twofa = await import("~~/server/utils/twofa")
     vi.mocked(twofa.generateRecoveryCodes).mockReturnValue(recoveriesResponse.recoveryCodes)

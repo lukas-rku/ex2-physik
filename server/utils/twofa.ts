@@ -81,12 +81,22 @@ function sessionSigningKey(event: H3Event) {
 }
 
 export function pendingTwofaSetup(event: H3Event) {
-  return useSession<{ secret: string, recoveryCodes: string[] }>(event, {
+  // A replacement is bound to this session and the active secret it was authorized against.
+  return useSession<{ secret: string, recoveryCodes: string[], previousSecret?: string }>(event, {
     name: "twofa_setup",
     password: sessionSigningKey(event).toString("hex"),
     sessionHeader: false,
     cookie: { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: "/api/2fa" },
   })
+}
+
+export function requireTwofaVerification(event: H3Event, userId: string): string {
+  const sessionToken = event.context.twofaSessionToken
+  const proof = getCookie(event, "twofa_verified")
+  if (!sessionToken || !proof || !verifyTwofaCookie(proof, userId, event)) {
+    throw createError({ statusCode: 401, statusMessage: "2FA verification required" })
+  }
+  return sessionToken
 }
 
 export function confirmTwofaSession(event: H3Event, userId: string) {

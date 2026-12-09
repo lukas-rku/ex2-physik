@@ -20,7 +20,7 @@ export async function verifyTwofaInput(event: unknown) {
   }
 
   const body = await readBody<{ code?: string }>(event as H3Event)
-  if (!body?.code) {
+  if (typeof body?.code !== "string" || !body.code.trim()) {
     throw createError({ statusCode: 400, statusMessage: "Code required" })
   }
 
@@ -48,7 +48,12 @@ export async function verifyTwofaInput(event: unknown) {
       const updatedCodes = [...record.twoFactorRecoveryCodes]
       updatedCodes.splice(idx, 1)
       const consumed = await prisma.user.updateMany({
-        where: { id: user.id, twoFactorRecoveryCodes: { equals: record.twoFactorRecoveryCodes } },
+        where: {
+          id: user.id,
+          twoFactorEnabled: record.twoFactorEnabled,
+          twoFactorSecret: record.twoFactorSecret,
+          twoFactorRecoveryCodes: { equals: record.twoFactorRecoveryCodes },
+        },
         data: { twoFactorRecoveryCodes: updatedCodes },
       })
       ok = consumed.count === 1

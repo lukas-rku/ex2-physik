@@ -1,6 +1,6 @@
 import prisma from "../../lib/prisma"
 import { getUserOrThrowError } from "~~/server/utils/auth"
-import { pendingTwofaSetup, generateRecoveryCodes, verifyTotp } from "~~/server/utils/twofa"
+import { pendingTwofaSetup, generateRecoveryCodes, requireTwofaVerification, verifyTotp } from "~~/server/utils/twofa"
 import { ensure2faEnabledGlobally } from "~~/server/utils/twoFaHandler"
 
 export default defineEventHandler(async (event) => {
@@ -8,23 +8,32 @@ export default defineEventHandler(async (event) => {
 
   const user = await getUserOrThrowError(event)
   const body = await readBody<{ code: string }>(event)
-  if (!body?.code) throw createError({ statusCode: 400, statusMessage: "Code required" })
+  if (typeof body?.code !== "string" || !body.code) throw createError({ statusCode: 400, statusMessage: "Code required" })
 
   const record = await prisma.user.findUnique({
     where: { id: user.id },
     select: { twoFactorSecret: true, twoFactorEnabled: true },
   })
 
-  if (!record?.twoFactorSecret) throw createError({ statusCode: 400, statusMessage: "2FA not initialized" })
-  if (record.twoFactorEnabled) throw createError({ statusCode: 400, statusMessage: "2FA already enabled" })
+  const pending = await pendingTwofaSetup(event)
+  const previousSecret = pending.data.previousSecret
+  const secret = previousSecret ? pending.data.secret : record?.twoFactorSecret
+  if (previousSecret) {
+    requireTwofaVerification(event, user.id)
+    if (!record?.twoFactorEnabled || record.twoFactorSecret !== previousSecret) {
+      throw createError({ statusCode: 409, statusMessage: "Setup changed" })
+    }
+  } else if (record?.twoFactorEnabled) {
+    throw createError({ statusCode: 400, statusMessage: "2FA already enabled" })
+  }
+  if (!secret) throw createError({ statusCode: 400, statusMessage: "2FA not initialized" })
 
-  if (!(await verifyTotp(body.code, record.twoFactorSecret))) {
+  if (!(await verifyTotp(body.code, secret))) {
     throw createError({ statusCode: 400, statusMessage: "Invalid code" })
   }
 
   const recovery = generateRecoveryCodes(10)
-  const pending = await pendingTwofaSetup(event)
-  await pending.update({ secret: record.twoFactorSecret, recoveryCodes: recovery })
+  await pending.update({ secret, recoveryCodes: recovery })
   return { recoveryCodes: recovery }
 })
 

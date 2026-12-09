@@ -32,6 +32,7 @@ export default defineEventHandler(async (event) => {
   if (route === "POST /sign-out" && response.ok) {
     // Expire the HTTP-only proof alongside Better Auth's session cookie.
     deleteCookie(event, "twofa_verified", { path: "/" })
+    deleteCookie(event, "twofa_setup", { path: "/api/2fa" })
   }
   return response
 })

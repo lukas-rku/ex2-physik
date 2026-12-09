@@ -55,7 +55,7 @@ const onSubmit = form.handleSubmit(async (values) => {
       }
       return
     }
-    await navigateTo("/2fa/setup", { external: true, replace: true })
+    await navigateTo("/2fa/setup?source=registration", { external: true, replace: true })
   } catch {
     registrationError.value = "Registrierung fehlgeschlagen. Bitte prüfe deine Verbindung."
   } finally {

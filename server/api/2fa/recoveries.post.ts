@@ -13,10 +13,12 @@ export default defineEventHandler(async (event) => {
 
   const newCodes = generateRecoveryCodes(10)
   const hashed = newCodes.map(hashRecoveryCode)
-  await prisma.user.update({
-    where: { id: user.id },
+  // A concurrent replacement must not accept recovery codes generated using the old factor.
+  const result = await prisma.user.updateMany({
+    where: { id: user.id, twoFactorEnabled: true, twoFactorSecret: record.twoFactorSecret },
     data: { twoFactorRecoveryCodes: hashed },
   })
+  if (!result.count) throw createError({ statusCode: 409, statusMessage: "Setup changed" })
 
   return { recoveryCodes: newCodes }
 })

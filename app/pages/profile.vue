@@ -57,6 +57,7 @@ const twofaStatus = ref<{ enabled: boolean }>({ enabled: false })
 const twofaLoading = ref(false)
 const twofaCode = ref("")
 const twofaRecoveryCodes = ref<string[] | null>(null)
+const twofaReplacementCode = ref("")
 
 const { data: twofaStatusData } = await useFetch("/api/2fa/status")
 if (twofaStatusData?.value) {
@@ -64,7 +65,7 @@ if (twofaStatusData?.value) {
 }
 
 async function regenerateRecoveryCodes() {
-  if (!twofaCode.value) return
+  if (twofaLoading.value || !twofaCode.value) return
   twofaLoading.value = true
   try {
     const res = await $fetch("/api/2fa/recoveries", { method: "POST", body: { code: twofaCode.value } })
@@ -79,6 +80,24 @@ async function regenerateRecoveryCodes() {
     }
   } catch (e: unknown) {
     toast({ title: "2FA Error", description: getErrorMessage(e), variant: "destructive" })
+  } finally {
+    twofaLoading.value = false
+  }
+}
+
+async function replaceTwofa() {
+  if (twofaLoading.value || !twofaReplacementCode.value.trim()) return
+  twofaLoading.value = true
+  try {
+    await $fetch("/api/2fa/replace", { method: "POST", body: { code: twofaReplacementCode.value } })
+    twofaReplacementCode.value = ""
+    await navigateTo({ path: "/2fa/setup", query: { replace: "1" } })
+  } catch {
+    toast({
+      title: "Neue 2FA-Einrichtung nicht gestartet",
+      description: "Prüfe den Code deiner App oder verwende einen gültigen Wiederherstellungscode.",
+      variant: "destructive",
+    })
   } finally {
     twofaLoading.value = false
   }
@@ -352,6 +371,36 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
               </Button>
             </div>
           </div>
+          <form
+            class="grid gap-2 max-w-xs"
+            @submit.prevent="replaceTwofa"
+          >
+            <label
+              for="twofa-replacement-code"
+              class="text-sm font-medium"
+            >Neue Authenticator-App einrichten</label>
+            <p class="text-sm text-muted-foreground">
+              Verwende einen 2FA-Code oder einen Wiederherstellungscode.
+            </p>
+            <p class="text-sm text-muted-foreground">
+              Nach Abschluss werden die alte App und die bisherigen Wiederherstellungscodes <strong class="text-destructive">ungültig</strong>.
+            </p>
+            <Input
+              id="twofa-replacement-code"
+              v-model="twofaReplacementCode"
+              placeholder="2FA-Code"
+              autocomplete="one-time-code"
+              maxlength="11"
+              required
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              :disabled="twofaLoading || !twofaReplacementCode.trim()"
+            >
+              Neue Einrichtung starten
+            </Button>
+          </form>
         </div>
       </CardContent>
     </Card>
