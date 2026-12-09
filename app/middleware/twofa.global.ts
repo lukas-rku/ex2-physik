@@ -2,15 +2,27 @@
 const publicPages = new Set(["index", "experiments", "experiments-slug", "legal-slug", "login", "register", "reset-password"])
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (publicPages.has(String(to.name))) return
-  const status = await useRequestFetch()("/api/2fa/status", { cache: "no-store" })
+  if (!to.matched.length || publicPages.has(String(to.name))) return
+
+  const fetch = useRequestFetch()
+  const onTwofaPage = to.path === "/2fa/setup" || to.path === "/2fa/challenge"
+  if (!onTwofaPage) {
+    // The session endpoint returns null until 2FA is complete.
+    const session = await fetch("/api/auth/get-session", { cache: "no-store" })
+    if (!session) return navigateTo(loginRoute(to.fullPath), { replace: true })
+    return
+  }
+
+  const status = await fetch("/api/2fa/status", { cache: "no-store" })
   // The setup API, not the URL, checks the session's authorization to replace 2FA.
   if (to.path === "/2fa/setup" && to.query.replace === "1" && status.enabled && !status.required) return
-  const onTwofaPage = to.path === "/2fa/setup" || to.path === "/2fa/challenge"
-  const target = pendingTwofaRoute(status, onTwofaPage ? "/profile" : to.fullPath)
+
+  const redirect = getRedirectTarget(to.query.redirect ?? null)
+  const target = pendingTwofaRoute(status, redirect)
   if (target) {
     if (to.path !== target.path) return navigateTo(target, { replace: true })
-  } else if (onTwofaPage) {
-    return navigateTo(status.enabled ? "/profile" : "/login", { replace: true })
+    return
   }
+
+  return navigateTo(status.enabled ? "/profile" : loginRoute(redirect), { replace: true })
 })

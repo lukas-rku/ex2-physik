@@ -1,8 +1,11 @@
 /** Only return internal paths when resuming navigation after authentication. */
-export function getRedirectTarget() {
-  const redirect = useRoute().query.redirect
+export function getRedirectTarget(redirect: unknown = useRoute().query.redirect) {
   if (typeof redirect !== "string" || !redirect.startsWith("/") || /[\\\s]/.test(redirect) || redirect.startsWith("//")) return "/profile"
   return redirect
+}
+
+export function loginRoute(redirect: string) {
+  return { path: "/login", query: { redirect } }
 }
 
 export function followRedirect() {

@@ -7,11 +7,34 @@ definePageMeta({
 })
 
 const { toast } = useToast()
+const { client } = useAuth()
 const loading = ref(false)
+const cancelling = ref(false)
 const twoFactorAuthCode = ref("")
 
+async function cancelLogin() {
+  if (loading.value || cancelling.value) return
+  cancelling.value = true
+  const target = loginRoute(getRedirectTarget())
+
+  try {
+    const { error } = await client.signOut()
+    if (error) throw error
+    twoFactorAuthCode.value = ""
+    await navigateTo(target, { external: true, replace: true })
+  } catch {
+    toast({
+      title: "Anmeldung konnte nicht abgebrochen werden",
+      description: "Bitte versuche es erneut.",
+      variant: "destructive",
+    })
+  } finally {
+    cancelling.value = false
+  }
+}
+
 async function submitChallenge() {
-  if (loading.value || !twoFactorAuthCode.value.trim()) return
+  if (loading.value || cancelling.value || !twoFactorAuthCode.value.trim()) return
   loading.value = true
 
   try {
@@ -25,7 +48,6 @@ async function submitChallenge() {
         description: "Bitte gib entweder einen 6-stelligen Code oder einen gültigen Wiederherstellungscode (z. B. ABCDE-12345) ein.",
         variant: "destructive",
       })
-      loading.value = false
       return
     }
 
@@ -75,14 +97,22 @@ async function submitChallenge() {
           placeholder="123456 oder ABCDE-12345"
           inputmode="text"
           maxlength="11"
+          :disabled="loading || cancelling"
           @keydown.enter.prevent="submitChallenge"
         />
 
         <Button
-          :loading="loading"
+          :disabled="loading || cancelling"
           @click="submitChallenge"
         >
           Bestätigen
+        </Button>
+        <Button
+          variant="outline"
+          :disabled="loading || cancelling"
+          @click="cancelLogin"
+        >
+          Anmeldung abbrechen
         </Button>
       </CardContent>
     </Card>

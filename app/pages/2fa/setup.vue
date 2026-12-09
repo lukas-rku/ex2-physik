@@ -21,7 +21,8 @@ async function loadSetup() {
   try {
     const status = await $fetch("/api/2fa/status")
     if (status.enabled && (!replacement.value || status.required)) {
-      await navigateTo(status.required ? "/2fa/challenge" : "/profile")
+      const target = pendingTwofaRoute(status, getRedirectTarget())
+      await navigateTo(target ?? "/profile", { replace: true })
       return
     }
     const setup = await $fetch("/api/2fa/setup", { retry: 0 })
@@ -85,6 +86,7 @@ async function cancelSetup() {
   if (busy.value) return
   busy.value = true
   error.value = ""
+  const login = route.query.source === "registration" ? "/register" : loginRoute(getRedirectTarget(route.query.redirect ?? null))
   try {
     if (replacement.value) {
       await $fetch("/api/2fa/cancel-replacement", { method: "POST" })
@@ -94,7 +96,7 @@ async function cancelSetup() {
       const { error: signOutError } = await client.signOut()
       if (signOutError) throw signOutError
       cancelled.value = true
-      await navigateTo(route.query.source === "registration" ? "/register" : "/login", { external: true, replace: true })
+      await navigateTo(login, { external: true, replace: true })
     }
   } catch {
     error.value = "Der Vorgang konnte nicht abgebrochen werden. Bitte versuche es erneut."
