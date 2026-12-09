@@ -3,7 +3,7 @@ import { ExperimentStatus } from "@prisma/client"
 import { getExperimentReadyForReviewSchema } from "~~/shared/types"
 import { transformExperimentToSchemaType } from "~~/shared/types/Experiment.type"
 import { authorize } from "~~/server/utils/authorization"
-import { getModeratorIds } from "~~/server/utils/moderation"
+import { getEditorIds } from "~~/server/utils/editors"
 
 export default defineEventHandler(async (event) => {
   const experiment = await prisma.experiment.findFirst({
@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   const experimentReviewSchema = getExperimentReadyForReviewSchema(sections, attributes)
   await experimentReviewSchema.parseAsync(experimentForReview)
 
-  const moderatorIds = await getModeratorIds(experiment.userId)
+  const editorIds = await getEditorIds(experiment.userId)
 
   await prisma.$transaction(async (tx) => {
     await tx.experiment.update({
@@ -42,9 +42,9 @@ export default defineEventHandler(async (event) => {
       data: { status: "IN_REVIEW" },
     })
 
-    if (moderatorIds.length > 0) {
+    if (editorIds.length > 0) {
       await tx.notification.createMany({
-        data: moderatorIds.map(id => ({
+        data: editorIds.map(id => ({
           userId: id,
           type: "REVIEW_ASSIGNED" satisfies NotificationType,
           title: "Review ausstehend",

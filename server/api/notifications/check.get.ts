@@ -3,22 +3,22 @@ export default defineEventHandler(async (event) => {
   if (!user) {
     return {
       needsRevisionCount: 0,
-      moderatorNotifications: 0,
+      editorNotifications: 0,
       lastRejectedAt: null,
-      moderatorLastUpdate: null,
+      editorLastUpdate: null,
       unreadCount: 0,
       lastNotificationAt: null,
     }
   }
 
-  const [rejected, moderatorData, notificationsData] = await Promise.all([
+  const [rejected, editorData, notificationsData] = await Promise.all([
     prisma.experiment.aggregate({
       where: { userId: user.id, status: "REJECTED" },
       _count: true,
       _max: { updatedAt: true },
     }),
 
-    // Offene Reviews für Moderatoren
+    // Offene Reviews für Editoren
     user.role !== "USER"
       ? prisma.experiment.findMany({
           where: { status: "IN_REVIEW", userId: { not: user.id } },
@@ -41,15 +41,15 @@ export default defineEventHandler(async (event) => {
     }),
   ])
 
-  const relevantModTasks = filterPendingModeratorTasks(user.id, moderatorData as ModeratorTask[])
-  const taskTimestamps = relevantModTasks.map(e => new Date(e.updatedAt).getTime())
+  const relevantEditorTasks = filterPendingEditorTasks(user.id, editorData as EditorTask[])
+  const taskTimestamps = relevantEditorTasks.map(e => new Date(e.updatedAt).getTime())
 
   return {
     needsRevisionCount: rejected._count,
     lastRejectedAt: rejected._max.updatedAt?.getTime() ?? undefined,
 
-    moderatorNotifications: relevantModTasks.length,
-    moderatorLastUpdate: taskTimestamps.length > 0
+    editorNotifications: relevantEditorTasks.length,
+    editorLastUpdate: taskTimestamps.length > 0
       ? Math.max(...taskTimestamps)
       : undefined,
 
@@ -61,7 +61,7 @@ export default defineEventHandler(async (event) => {
 defineRouteMeta({
   openAPI: {
     summary: "Status-Check für Benachrichtigungen und Aufgaben",
-    description: "Liefert Zählerstände und Zeitstempel für ungelesene Nachrichten, abgelehnte Versuche und (für Moderatoren) offene Reviews.",
+    description: "Liefert Zählerstände und Zeitstempel für ungelesene Nachrichten, abgelehnte Versuche und (für Editoren) offene Reviews.",
     tags: ["Notifications"],
     responses: {
       200: {
@@ -82,12 +82,12 @@ defineRouteMeta({
                   nullable: true,
                   example: 1715856000000,
                 },
-                moderatorNotifications: {
+                editorNotifications: {
                   type: "integer",
                   description: "Anzahl der für den Mod relevanten offenen Reviews",
                   example: 3,
                 },
-                moderatorLastUpdate: {
+                editorLastUpdate: {
                   type: "number",
                   description: "Timestamp des neuesten relevanten Review-Updates",
                   nullable: true,

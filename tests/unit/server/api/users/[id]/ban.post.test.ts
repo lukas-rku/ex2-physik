@@ -34,7 +34,7 @@ describe("Api Route POST /api/users/{id}/ban", () => {
     u.testIdFails(context)
 
     // Authorization: only admins can ban users
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
 
     it("is a no-op if user is already banned", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({

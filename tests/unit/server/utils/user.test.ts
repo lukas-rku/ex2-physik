@@ -8,7 +8,7 @@ describe("Test utils user", async () => {
   it("getUserByEvent", async () => {
     u.mockPrismaForIdGet({ data: users.user }, "user")
     expect(await unit.getUserByEvent(u.getEvent({ params: { id: users.user.id } }))).toEqual(users.user)
-    await expect(unit.getUserByEvent(u.getEvent({ params: { id: users.mod.id } }))).rejects.toMatchObject({
+    await expect(unit.getUserByEvent(u.getEvent({ params: { id: users.editor.id } }))).rejects.toMatchObject({
       statusCode: 404,
     })
     await expect(unit.getUserByEvent(u.getEvent({}))).rejects.toMatchObject({

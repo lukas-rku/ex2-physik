@@ -24,6 +24,10 @@ export interface UserList extends BaseList {
    */
   role: UserRole
   /**
+   * Whether the user is a reviewer. Independent of the role, so a user can e.g. be editor and reviewer at the same time.
+   */
+  isReviewer: boolean
+  /**
    * Whether the user has emailVerified their account.
    */
   emailVerified: boolean

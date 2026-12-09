@@ -26,6 +26,7 @@ describe("Test mocking event", async () => {
       id: uuidv4(),
       name: "User",
       role: "USER",
+      isReviewer: false,
       emailVerified: true,
       email: "user@test.test",
     }

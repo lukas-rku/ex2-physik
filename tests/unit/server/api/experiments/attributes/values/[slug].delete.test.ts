@@ -21,6 +21,6 @@ describe("Api Route api/experiments/attributes/values/[slug].delete", () => {
 
   {
     u.testSuccessWithSlugAndId(context)
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
   }
 })

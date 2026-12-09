@@ -23,6 +23,9 @@ export default defineEventHandler(async (event) => {
     if ("administrator".includes(search.toLowerCase())) {
       roleFilter.push({ role: "ADMIN" })
     }
+    if ("reviewer".includes(search.toLowerCase())) {
+      roleFilter.push({ isReviewer: true })
+    }
 
     whereClause = {
       OR: [
@@ -64,6 +67,7 @@ defineRouteMeta({
                 properties: {
                   id: { type: "string" },
                   role: { type: "string" },
+                  isReviewer: { type: "boolean" },
                   createdAt: { type: "string", format: "date-time" },
                   updatedAt: { type: "string", format: "date-time" },
                   name: { type: "string" },

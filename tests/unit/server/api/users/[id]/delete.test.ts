@@ -35,7 +35,7 @@ describe("Api Route DELETE /api/users/{id}", () => {
     u.testIdFails(context)
 
     // Authorization: only admins can delete users
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
 
     it("prevents deleting the last admin", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({

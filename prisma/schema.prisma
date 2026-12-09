@@ -13,6 +13,7 @@ datasource db {
 model User {
   id            String       @id @default(uuid())
   role          UserRole     @default(USER)
+  isReviewer    Boolean      @default(false)
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   name          String
@@ -39,6 +40,9 @@ model User {
   Favorite   Favorite[]
   Report       Report[]
   Notification Notification[]
+
+  editorApplications         EditorApplication[] @relation("EditorApplicationApplicant")
+  reviewedEditorApplications EditorApplication[] @relation("EditorApplicationReviewer")
 
   @@unique([email])
   @@map("user")
@@ -374,5 +378,40 @@ enum NotificationType {
   EXPERIMENT_REJECTED
   EXPERIMENT_PUBLISHED
   REVIEW_ASSIGNED
+  EDITOR_APPLICATION_NEW
+  EDITOR_APPLICATION_APPROVED
+  EDITOR_APPLICATION_REJECTED
+  EDITOR_ROLE_REVOKED
+  REVIEWER_APPLICATION_NEW
+  REVIEWER_APPLICATION_APPROVED
+  REVIEWER_APPLICATION_REJECTED
+  REVIEWER_ROLE_REVOKED
   SYSTEM
+}
+
+model EditorApplication {
+  id           String                  @id @default(uuid())
+  user         User                    @relation("EditorApplicationApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  type         ApplicationType         @default(EDITOR)
+  motivation   String                  @db.Text
+  status       EditorApplicationStatus @default(PENDING)
+  reviewedBy   User?                   @relation("EditorApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedById String?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  @@index([userId, type])
+  @@index([status, createdAt])
+}
+
+enum ApplicationType {
+  EDITOR
+  REVIEWER
+}
+
+enum EditorApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }

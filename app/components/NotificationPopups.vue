@@ -2,14 +2,14 @@
 const user = (await useUser()).value
 const { data } = await useFetch("/api/notifications/check")
 
-type ActivePopup = "user" | "moderator" | "unread" | null
+type ActivePopup = "user" | "editor" | "unread" | null
 const activePopup = ref<ActivePopup>(null)
 
 function determineActivePopup() {
   if (!data.value || !user) return
 
   const lastRejectedSeen = Number(localStorage.getItem("last-rejected-seen") || 0)
-  const lastModSeen = Number(localStorage.getItem("last-mod-notif-seen") || 0)
+  const lastEditorSeen = Number(localStorage.getItem("last-editor-notif-seen") || 0)
   const lastInboxSeen = Number(localStorage.getItem("last-inbox-seen") || 0)
 
   // 1. Priorität: Ablehnung
@@ -22,14 +22,14 @@ function determineActivePopup() {
     return
   }
 
-  // 2. Priorität: Moderator Aufgaben
+  // 2. Priorität: Editor-Aufgaben
   if (
     user.role !== "USER"
-    && data.value.moderatorLastUpdate
-    && data.value.moderatorLastUpdate > lastModSeen
-    && data.value.moderatorNotifications > 0
+    && data.value.editorLastUpdate
+    && data.value.editorLastUpdate > lastEditorSeen
+    && data.value.editorNotifications > 0
   ) {
-    activePopup.value = "moderator"
+    activePopup.value = "editor"
     return
   }
 
@@ -59,8 +59,8 @@ function closePopup() {
 
   if (activePopup.value === "user" && data.value.lastRejectedAt) {
     localStorage.setItem("last-rejected-seen", data.value.lastRejectedAt.toString())
-  } else if (activePopup.value === "moderator" && data.value.moderatorLastUpdate) {
-    localStorage.setItem("last-mod-notif-seen", data.value.moderatorLastUpdate.toString())
+  } else if (activePopup.value === "editor" && data.value.editorLastUpdate) {
+    localStorage.setItem("last-editor-notif-seen", data.value.editorLastUpdate.toString())
   }
 
   activePopup.value = null
@@ -94,7 +94,7 @@ function closePopup() {
     </NotificationDialog>
 
     <NotificationDialog
-      :open="activePopup === 'moderator'"
+      :open="activePopup === 'editor'"
       icon-name="heroicons:clipboard-document-list"
       title="Warteschlange"
       description="Es gibt neue Versuche zur Überprüfung."
@@ -102,7 +102,7 @@ function closePopup() {
     >
       <div class="rounded-xl bg-muted/50 p-6 text-center border">
         <span class="text-6xl font-light tracking-tighter text-foreground">
-          {{ data?.moderatorNotifications }}
+          {{ data?.editorNotifications }}
         </span>
         <p class="mt-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
           Offene Reviews

@@ -55,6 +55,6 @@ describe("Api Route api/experiments/[slug].put", async () => {
       },
     ])
     // needs to be last, because it changes the user mock
-    u.testAuthFail(context, [users.guest, users.mod])
+    u.testAuthFail(context, [users.guest, users.editor])
   }
 })

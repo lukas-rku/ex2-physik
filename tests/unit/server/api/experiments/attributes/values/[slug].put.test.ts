@@ -39,6 +39,6 @@ describe("Api Route PUT /api/experiments/attributes/values/[slug]", () => {
       },
     ])
     // needs to be last, because it changes the user mock
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
   }
 })

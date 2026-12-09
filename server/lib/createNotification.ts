@@ -26,23 +26,47 @@ export async function createNotification(options: CreateNotificationOptions) {
 }
 
 /**
- * Creates notifications for all moderators and admins.
+ * Creates notifications for all editors and admins.
  */
-export async function notifyModerators(
+export async function notifyEditors(
   options: Omit<CreateNotificationOptions, "userId"> & { excludeId?: string },
 ) {
-  const moderatorIds = await getModeratorIds(options.excludeId)
+  const editorIds = await getEditorIds(options.excludeId)
 
-  if (moderatorIds.length === 0) return
+  if (editorIds.length === 0) return
 
   await prisma.notification.createMany({
-    data: moderatorIds.map(id => ({
+    data: editorIds.map(id => ({
       userId: id,
       type: options.type,
       title: options.title,
       message: options.message,
       link: options.link,
       reportId: options.reportId,
+    })),
+  })
+}
+
+/**
+ * Creates notifications for all admins.
+ */
+export async function notifyAdmins(
+  options: Omit<CreateNotificationOptions, "userId">,
+) {
+  const admins = await prisma.user.findMany({
+    where: { role: "ADMIN" },
+    select: { id: true },
+  })
+
+  if (admins.length === 0) return
+
+  await prisma.notification.createMany({
+    data: admins.map(admin => ({
+      userId: admin.id,
+      type: options.type,
+      title: options.title,
+      message: options.message,
+      link: options.link,
     })),
   })
 }
