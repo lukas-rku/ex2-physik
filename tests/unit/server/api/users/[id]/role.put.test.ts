@@ -31,7 +31,7 @@ describe("Api Route PUT /api/users/{id}", () => {
     expectTypeOf<EndpointResult<typeof endpoint>>().toEqualTypeOf<typeof expected>()
     u.testSuccess(context)
     u.testIdFails(context)
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
 
     it("requires a reason when demoting an editor", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "EDITOR" })

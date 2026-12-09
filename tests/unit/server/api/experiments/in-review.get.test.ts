@@ -13,7 +13,7 @@ describe("Api Route /api/experiments/in-review.get", () => {
   const context = u.getTestContext({
     data, expected, endpoint,
 
-    user: users.mod,
+    user: users.editor,
   })
 
   // mocks

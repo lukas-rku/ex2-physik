@@ -4,7 +4,7 @@ import { users } from "~~/tests/helpers/auth"
 
 function testAbilityEquality(a1: a.Ability<[]>, a2: a.Ability<[]>): void {
   expect(a1(users.admin)).toBe(a2(users.admin))
-  expect(a1(users.mod)).toBe(a2(users.mod))
+  expect(a1(users.editor)).toBe(a2(users.editor))
   expect(a1(users.user)).toBe(a2(users.user))
 }
 

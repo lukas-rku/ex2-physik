@@ -18,11 +18,11 @@ export const users = {
     email: "user2@test.test",
     emailVerified: true,
   },
-  mod: {
+  editor: {
     id: uuidv4(),
     name: "Editor",
     role: "EDITOR",
-    email: "moderator@test.test",
+    email: "editor@test.test",
     emailVerified: true,
   },
   admin: {
