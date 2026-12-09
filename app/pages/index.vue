@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import DOMPurify from "dompurify"
 import { toTypedSchema } from "@vee-validate/zod"
 import { useForm } from "vee-validate"
 
@@ -15,6 +16,10 @@ const formSchema = toTypedSchema(startpageSchema)
 
 const query = useRoute().query
 const { data: startpage } = await useFetch("/api/startpage", { query })
+const sanitizedStartpageText = computed(() => {
+  const text = startpage.value?.text ?? ""
+  return import.meta.client ? DOMPurify.sanitize(text) : text
+})
 const form = useForm({ validationSchema: formSchema, initialValues: {
   text: startpage.value?.text,
   description: startpage.value?.description,
@@ -81,7 +86,7 @@ const onSubmit = form.handleSubmit(async (values) => {
         <div
           v-if="startpage?.text"
           class="prose dark:prose-invert max-w-none w-full"
-          v-html="startpage.text"
+          :innerHTML="sanitizedStartpageText"
         />
         <DialogFooter v-if="startpage && canEdit">
           <Button
