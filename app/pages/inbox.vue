@@ -21,6 +21,7 @@ const typeConfig: Record<NotificationType, { icon: string, color: string, bg: st
   EDITOR_APPLICATION_NEW: { icon: "lucide:user-plus", color: "text-blue-500", bg: "bg-blue-500/10 border-blue-500/20" },
   EDITOR_APPLICATION_APPROVED: { icon: "lucide:badge-check", color: "text-emerald-500", bg: "bg-emerald-500/10 border-emerald-500/20" },
   EDITOR_APPLICATION_REJECTED: { icon: "lucide:user-x", color: "text-orange-500", bg: "bg-orange-500/10 border-orange-500/20" },
+  EDITOR_ROLE_REVOKED: { icon: "lucide:shield-off", color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
   SYSTEM: { icon: "lucide:bell", color: "text-muted-foreground", bg: "bg-muted border-border" },
 }
 

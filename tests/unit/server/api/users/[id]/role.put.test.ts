@@ -33,6 +33,26 @@ describe("Api Route PUT /api/users/{id}", () => {
     u.testIdFails(context)
     u.testAuthFail(context, [users.guest, users.user, users.mod])
 
+    it("requires a reason when demoting an editor", async () => {
+      prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "EDITOR" })
+      const c = u.extendContext(context, { body: { role: "USER" } })
+      await u.expectErrorObjectMatching(c, { statusCode: 400 })
+      await u.expectErrorObjectMatching(u.extendContext(c, { body: { reason: "   " } }), { statusCode: 400 })
+    })
+
+    it("notifies a demoted editor with the reason", async () => {
+      const createNotification = vi.fn()
+      vi.stubGlobal("createNotification", createNotification)
+      prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "EDITOR" })
+      prisma.user.update = vi.fn().mockResolvedValue({ ...data, role: "USER" })
+      await endpoint(u.getEvent(u.extendContext(context, { body: { role: "USER", reason: "Inaktiv" } })))
+      expect(createNotification).toHaveBeenCalledWith(expect.objectContaining({
+        userId: data.id,
+        type: "EDITOR_ROLE_REVOKED",
+        message: expect.stringContaining("Inaktiv"),
+      }))
+    })
+
     it("prevents demoting last admin", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "ADMIN" })
       prisma.user.count = vi.fn().mockResolvedValueOnce(1)

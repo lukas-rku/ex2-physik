@@ -6,8 +6,9 @@ export default defineEventHandler(async (event) => {
   // Admins only
   await authorize(event, userAbilities.put)
   const where = getIdPrismaWhereClause(event)
-  const body = await readBody<{ role?: string }>(event)
+  const body = await readBody<{ role?: string, reason?: string }>(event)
   const newRole = body?.role as UserRole | undefined
+  const reason = typeof body?.reason === "string" ? body.reason.trim() : ""
   const allowedRoles: UserRole[] = ["USER", "EDITOR", "ADMIN"]
 
   if (!newRole || !allowedRoles.includes(newRole)) {
@@ -27,7 +28,23 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Demoting an editor to a user requires a reason, which is sent to the user
+  const isEditorDemotion = target.role === "EDITOR" && newRole === "USER"
+  if (isEditorDemotion && !reason) {
+    throw createError({ status: 400, message: "A reason is required when demoting an editor" })
+  }
+
   const updated = await prisma.user.update({ where, data: { role: newRole } })
+
+  if (isEditorDemotion) {
+    await createNotification({
+      userId: updated.id,
+      type: "EDITOR_ROLE_REVOKED",
+      title: "Editor-Rolle entzogen",
+      message: `Deine Rolle wurde von Editor zu User geändert. Begründung: ${reason}`,
+      link: "/profile",
+    })
+  }
 
   return {
     id: updated.id,
@@ -56,7 +73,10 @@ defineRouteMeta({
         "application/json": {
           schema: {
             type: "object",
-            properties: { role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] } },
+            properties: {
+              role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] },
+              reason: { type: "string", description: "Required when demoting an editor to a user. Sent to the user as a notification." },
+            },
             required: ["role"],
           },
         },
@@ -64,7 +84,7 @@ defineRouteMeta({
     },
     responses: {
       200: { description: "Role updated" },
-      400: { description: "Invalid input or last admin demotion forbidden" },
+      400: { description: "Invalid input, missing reason for editor demotion or last admin demotion forbidden" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },

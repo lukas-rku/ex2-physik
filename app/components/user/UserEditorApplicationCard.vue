@@ -92,13 +92,13 @@ function formatDate(date: string | Date) {
             variant="outline"
             :disabled="!canApply"
           >
-            Apply as Editor
+            Als Editor bewerben
           </Button>
         </DialogTrigger>
 
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Apply as Editor</DialogTitle>
+            <DialogTitle>Als Editor bewerben</DialogTitle>
             <DialogDescription class="text-muted-foreground">
               Erzähle kurz, warum du Editor werden möchtest. Ein Admin prüft deine Bewerbung.
             </DialogDescription>
