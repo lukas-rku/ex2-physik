@@ -6,7 +6,7 @@ import { UserRole } from "@prisma/client"
 export async function getModeratorIds(excludeId?: string | null): Promise<string[]> {
   const moderators = await prisma.user.findMany({
     where: {
-      role: { in: [UserRole.MODERATOR, UserRole.ADMIN] },
+      role: { in: [UserRole.EDITOR, UserRole.ADMIN] },
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
     select: { id: true },

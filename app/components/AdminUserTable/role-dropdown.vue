@@ -14,7 +14,7 @@ const emit = defineEmits<{
 }>()
 
 const user = await useUser()
-const canChangeRole = computed(() => user.value?.id !== props.id)
+const canChangeRole = computed(() => user.value?.id !== props.id && props.role !== "ADMIN")
 
 const position = ref<UserRole>(props.role)
 
@@ -53,37 +53,27 @@ async function updateRole(newVal: string) {
 
 <template>
   <div class="flex flex-row">
-    <DropdownMenu>
+    <DropdownMenu v-if="canChangeRole">
       <DropdownMenuTrigger>
         <div class="flex flex-nowrap">
           <span>{{ capitalizeFirstLetter(position) }}</span>
           <Icon
-            v-if="canChangeRole"
             size="1.2em"
             class="m-0.5 ml-1"
             name="heroicons:pencil"
           />
         </div>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        v-if="canChangeRole"
-        class="w-56"
-      >
+      <DropdownMenuContent class="w-56">
         <DropdownMenuRadioGroup
           :model-value="position"
           @update:model-value="updateRole"
         >
-          <DropdownMenuRadioItem
-            value="USER"
-            :disabled="props.role === 'ADMIN'"
-          >
+          <DropdownMenuRadioItem value="USER">
             User
           </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem
-            value="MODERATOR"
-            :disabled="props.role === 'ADMIN'"
-          >
-            Moderator
+          <DropdownMenuRadioItem value="EDITOR">
+            Editor
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="ADMIN">
             Admin
@@ -91,5 +81,6 @@ async function updateRole(newVal: string) {
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    <span v-else>{{ capitalizeFirstLetter(position) }}</span>
   </div>
 </template>
