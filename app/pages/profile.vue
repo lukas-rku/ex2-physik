@@ -16,8 +16,6 @@ const { data: ownExperiments } = await useLazyFetch("/api/experiments/mine", {
 })
 const { data: experimentsToReview } = await useFetch("/api/experiments/in-review?pageSize=0")
 
-const emailVerifiedPopoverOpen = ref(false)
-
 const verifiedValue = user.value?.emailVerified
   ? "verifiziert"
   : "nicht verifiziert"
@@ -36,7 +34,6 @@ async function sendVerificationEmail() {
     description: "Bitte überprüfe deinen Posteingang",
     variant: "success",
   })
-  emailVerifiedPopoverOpen.value = false
 }
 
 function numberOfExperimentsToReview(): string {
@@ -251,30 +248,29 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
                     <p class="text-muted-foreground">
                       {{ user.email }}
                     </p>
-                    <Popover
-                      :open="emailVerifiedPopoverOpen"
-                      @update:open="emailVerifiedPopoverOpen = $event"
+                    <HoverCard
+                      v-if="user.emailVerified"
+                      :open-delay="100"
                     >
-                      <PopoverTrigger as-child>
+                      <HoverCardTrigger as-child>
                         <Icon
-                          v-if="user.emailVerified"
                           size="1.2em"
                           class="text-success-foreground"
                           name="heroicons:check-badge"
                         />
-                        <Icon
-                          v-else
-                          size="1.2em"
-                          class="text-destructive"
-                          name="heroicons:exclamation-circle"
-                        />
-                      </PopoverTrigger>
-                      <PopoverContent class="w-auto">
+                      </HoverCardTrigger>
+                      <HoverCardContent class="w-auto">
                         <p class="text-sm text-muted-foreground px-1">
                           E-Mail ist {{ verifiedValue }}
                         </p>
-                      </PopoverContent>
-                    </Popover>
+                      </HoverCardContent>
+                    </HoverCard>
+                    <Icon
+                      v-else
+                      size="1.2em"
+                      class="text-destructive"
+                      name="heroicons:exclamation-circle"
+                    />
                   </div>
                   <span
                     v-if="!user.emailVerified"
