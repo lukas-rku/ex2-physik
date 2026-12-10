@@ -16,6 +16,11 @@ const { data: ownExperiments } = await useLazyFetch("/api/experiments/mine", {
 })
 const { data: experimentsToReview } = await useFetch("/api/experiments/in-review?pageSize=0")
 
+const hasTouchInput = ref(false)
+onMounted(() => {
+  hasTouchInput.value = window.matchMedia("(any-pointer: coarse)").matches
+})
+
 const verifiedValue = user.value?.emailVerified
   ? "verifiziert"
   : "nicht verifiziert"
@@ -248,8 +253,24 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
                     <p class="text-muted-foreground">
                       {{ user.email }}
                     </p>
+                    <Popover
+                      v-if="user.emailVerified && hasTouchInput"
+                    >
+                      <PopoverTrigger as-child>
+                        <Icon
+                          size="1.2em"
+                          class="text-success-foreground"
+                          name="heroicons:check-badge"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent class="w-auto">
+                        <p class="text-sm text-muted-foreground px-1">
+                          E-Mail ist {{ verifiedValue }}
+                        </p>
+                      </PopoverContent>
+                    </Popover>
                     <HoverCard
-                      v-if="user.emailVerified"
+                      v-else-if="user.emailVerified"
                       :open-delay="100"
                     >
                       <HoverCardTrigger as-child>
