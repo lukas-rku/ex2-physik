@@ -1,11 +1,14 @@
 <script setup lang='ts'>
 import type { Sign } from "~~/shared/types/Sign.type"
-import FavoriteButton from "~/components/experiment/favorites/FavoriteButton.vue"
+import ExperimentSearchScopeSelector from "~/components/experiment/SearchScopeSelector.vue"
+import { useExperimentSearchQuery } from "~/composables/useExperimentSearchQuery"
 import { getSignIconUrl } from "~/utils/signs"
 
 const route = useRoute()
 const user = await useUser()
-const search = ref<string>((route.query.search as string) || "")
+const search = useExperimentSearchQuery()
+search.value = typeof route.query.search === "string" ? route.query.search : ""
+
 const sectionSearch = ref<string>((route.query.sections as string) || "")
 const fetched = ref<boolean>(false)
 const searchApiInput = ref<string>(search.value)
@@ -56,18 +59,15 @@ const { data } = useLazyFetch("/api/experiments", {
   },
 })
 
-watch([searchApiInput, sort, attributeFilter], () => {
+watch([searchApiInput, sort, attributeFilter, sectionSearch], () => {
   page.value = 1
 })
 
-/* Search */
+/* Search scope tags */
 const { data: sections } = await useFetch(`/api/experiments/sections`)
 
-const searchDialogOpen = ref(false)
 const searchTitle = ref(false)
-const temporarySearchTitle = ref(false)
 const searchSections = ref<string[]>([])
-const temporarySearchSections = ref<string[]>([])
 
 function updateSectionSearch() {
   const parts = []
@@ -82,10 +82,8 @@ function initializeSearchSections() {
     sectionSearch.value.split(",").forEach((sec) => {
       if (sec === "titel") {
         searchTitle.value = true
-      } else {
-        if (sections.value?.map(section => section.slug).includes(sec)) {
-          searchSections.value.push(sec)
-        }
+      } else if (sections.value?.map(section => section.slug).includes(sec)) {
+        searchSections.value.push(sec)
       }
     })
   } else {
@@ -100,51 +98,60 @@ watch([searchTitle, searchSections], () => {
   updateSectionSearch()
 })
 
-let searchTimeout: NodeJS.Timeout
-watch(search, () => {
+function toggleSearchTitle() {
+  searchTitle.value = !searchTitle.value
+}
+
+function toggleSearchSection(slug: string) {
+  if (searchSections.value.includes(slug)) {
+    searchSections.value = searchSections.value.filter(s => s !== slug)
+  } else {
+    searchSections.value = [...searchSections.value, slug]
+  }
+}
+
+function selectAllSearchScopes() {
+  searchTitle.value = true
+  searchSections.value = (sections.value ?? []).map(section => section.slug)
+}
+
+function selectNoSearchScopes() {
+  searchTitle.value = false
+  searchSections.value = []
+}
+
+const isSearchScopeCustomized = computed(() => {
+  const totalSections = sections.value?.length ?? 0
+  return !searchTitle.value || searchSections.value.length !== totalSections
+})
+
+let searchTimeout: ReturnType<typeof setTimeout>
+watch(search, (newSearch) => {
   isLoading.value = true
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
-    searchApiInput.value = search.value
-  }, 500)
+    searchApiInput.value = newSearch
+  }, 400)
 })
-
-function updateSectionSearchList(slug: string, add: boolean) {
-  if (!temporarySearchSections.value.includes(slug) && add) {
-    temporarySearchSections.value = temporarySearchSections.value.filter(_ => 1 === 1)
-    temporarySearchSections.value.push(slug)
-  } else if (!add) {
-    temporarySearchSections.value = temporarySearchSections.value.filter(sectionSlug => sectionSlug !== slug)
-  }
-}
-function openSearchDialog() {
-  searchDialogOpen.value = true
-  temporarySearchSections.value = searchSections.value
-  temporarySearchTitle.value = searchTitle.value
-}
-function submitSearchOptions() {
-  searchDialogOpen.value = false
-  searchSections.value = temporarySearchSections.value
-  searchTitle.value = temporarySearchTitle.value
-}
 
 /* Attributes */
 const { data: attributes } = await useFetch(`/api/experiments/attributes`)
 
-function initializeFilterChecklist(list: string[][]) {
-  if (!attributes) {
-    return
+function initializeFilterChecklist(): string[][] {
+  const list: string[][] = Array.from({ length: attributes.value?.length ?? 0 }, () => [])
+  if (!attributes.value || !attributeFilter.value) {
+    return list
   }
   attributeFilter.value.split(",").forEach((slug) => {
     attributes.value?.forEach((attribute, attrIndex) => {
-      list.push([])
       attribute.values.forEach((value) => {
-        if (value.slug === slug) {
+        if (value.slug === slug && !list[attrIndex]?.includes(value.id)) {
           list[attrIndex]?.push(value.id)
         }
       })
     })
   })
+  return list
 }
 
 const sortOptions = [
@@ -154,23 +161,22 @@ const sortOptions = [
   { id: "ratingsAvg", label: "Bewertung" },
 ]
 
-const checked = ref<string[][]>([])
-initializeFilterChecklist(checked.value)
+const checked = ref<string[][]>(initializeFilterChecklist())
 
-/* Filter Dialog */
+/* Mobile Filter Dialog */
 const filterDialogOpen = ref(false)
-const temporaryChecked = ref<string[][]>([])
 
-function openFilterDialog() {
-  temporaryChecked.value = checked.value
-  filterDialogOpen.value = true
-}
-function submitFilters() {
-  filterDialogOpen.value = false
-  checked.value = temporaryChecked.value
+function resetAllFilters() {
+  checked.value = (attributes.value ?? []).map(() => [])
+  searchTitle.value = true
+  searchSections.value = (sections.value ?? []).map(section => section.slug)
 }
 
-/* React to Filter Changes */
+const activeFilterCount = computed(() => {
+  const attributeCount = checked.value.reduce((acc, group) => acc + group.length, 0)
+  return attributeCount + (isSearchScopeCustomized.value ? 1 : 0)
+})
+
 function mapFilterIdToSlug(id: string) {
   for (const attribute of attributes.value || []) {
     for (const value of attribute.values) {
@@ -181,6 +187,7 @@ function mapFilterIdToSlug(id: string) {
   }
   return ""
 }
+
 watch(checked, () => {
   attributeFilter.value = checked.value
     .map(attribute => attribute.map(attributeValue => mapFilterIdToSlug(attributeValue)).join(","))
@@ -188,8 +195,20 @@ watch(checked, () => {
     .join(",")
 })
 
+function getExperimentAttributeRows(experiment: ExperimentList) {
+  if (!attributes.value) return []
+  const flatValues = experiment.attributes.flatMap(attr => attr.values)
+  const flatIds = new Set(flatValues.map(v => v.id))
+  return attributes.value
+    .map(attribute => ({
+      id: attribute.id,
+      name: attribute.name,
+      values: attribute.values.filter(v => flatIds.has(v.id)),
+    }))
+    .filter(row => row.values.length > 0)
+}
+
 const router = useRouter()
-/* Update the URL */
 watch([sort, attributeFilter, page, pageSize, search, searchTitle, sectionSearch], () => {
   const query: {
     attributes?: string
@@ -221,165 +240,63 @@ watch([sort, attributeFilter, page, pageSize, search, searchTitle, sectionSearch
       query.sections = sectionSearch.value
     }
   }
-  const newUrl = { path: route.path, query }
-  router.replace(newUrl)
+  router.replace({ path: route.path, query })
 })
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-3">
-    <div class="flex flex-col sm:flex-row gap-2 justify-between items-center">
-      <!-- Search Bar -->
-      <div class="w-full sm:max-w-sm items-center">
-        <ExperimentSearch
-          :search="search"
-          @update:search="search = $event"
-        />
+  <div class="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[276px_minmax(0,1fr)] gap-6 items-start">
+    <!-- Left Sticky Sidebar (Desktop) -->
+    <aside class="hidden lg:block sticky top-20 self-start max-h-[calc(100vh-6rem)] overflow-y-auto px-1.5 -mx-1.5 py-1 space-y-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-semibold tracking-tight">
+          Filter
+        </h2>
+        <Button
+          v-if="activeFilterCount > 0"
+          variant="ghost"
+          size="sm"
+          class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+          @click="resetAllFilters"
+        >
+          Zurücksetzen
+          <Icon
+            name="heroicons:arrow-uturn-left"
+            class="ml-1.5 h-3.5 w-3.5"
+          />
+        </Button>
       </div>
-      <!-- Extended Search -->
-      <Dialog
-        :open="searchDialogOpen"
-        @update:open="searchDialogOpen = $event"
-      >
-        <DialogTrigger as-child>
-          <Button
-            variant="outline"
-            class="w-full sm:w-auto"
-            @click="openSearchDialog"
-          >
-            Erweiterte Sucheinstellungen <Icon
-              name="heroicons:adjustments-horizontal"
-              class="ml-2 h-4 w-4"
-            />
-          </Button>
-        </DialogTrigger>
-        <DialogContent class="sm:max-w-[425px]">
-          <div
-            class="flex flex-col gap-4 justify-items-stretch items-center content-center justify-self-stretch w-full"
-          >
-            <DialogHeader>
-              <DialogTitle>Erweiterte Sucheinstellungen</DialogTitle>
-            </DialogHeader>
-            <div class="flex flex-col items-start">
-              <div class="flex items-center">
-                <Checkbox
-                  :value="'Titel'"
-                  :checked="temporarySearchTitle"
-                  @update:checked="(isChecked) => (temporarySearchTitle = isChecked)"
-                />
-                <label
-                  for="title"
-                  class="ml-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                  @click="temporarySearchTitle = !temporarySearchTitle"
-                >
-                  Titel
-                </label>
-              </div>
-              <div
-                v-for="section in sections"
-                :key="section.id"
-                class="flex items-center mt-2"
-              >
-                <Checkbox
-                  :value="section.name"
-                  :checked="temporarySearchSections.includes(section.slug)"
-                  @update:checked="(isChecked) => updateSectionSearchList(section.slug, isChecked)"
-                />
-                <label
-                  class="ml-2 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                  @click="updateSectionSearchList(section.slug, !temporarySearchSections.includes(section.slug))"
-                >
-                  {{ section.name }}
-                </label>
-              </div>
-            </div>
-            <DialogFooter>
-              <Button
-                type="submit"
-                @click="submitSearchOptions"
-              >
-                Änderungen speichern
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
 
-    <!-- Filter -->
-    <!-- Filter for Wide Screens -->
-    <div class="flex-row gap-2 justify-between items-center hidden xl:flex">
       <ExperimentFilters
         :checked="checked"
         :attributes="attributes"
-        :show-undo-button="true"
+        :show-undo-button="false"
         :show-all-selected="false"
         @update:checked="checked = $event"
       />
-    </div>
-    <div class="flex flex-col sm:flex-row gap-1 justify-between items-center xl:hidden">
-      <!-- Filter Dialog for Small Screens -->
-      <Dialog
-        :open="filterDialogOpen"
-        @update:open="filterDialogOpen = $event"
-      >
-        <DialogTrigger as-child>
-          <Button
-            variant="outline"
-            class="w-full sm:w-auto"
-            @click="openFilterDialog"
-          >
-            Filter <Icon
-              name="heroicons:adjustments-horizontal"
-              class="ml-2 h-4 w-4"
-            />
-          </Button>
-        </DialogTrigger>
-        <DialogContent class="sm:max-w-[425px] max-h-full overflow-auto">
-          <div
-            class="flex flex-col gap-4 justify-items-stretch items-center content-center justify-self-stretch w-full"
-          >
-            <DialogHeader>
-              <DialogTitle>Filter Konfigurieren</DialogTitle>
-            </DialogHeader>
-            <ExperimentFilters
-              :checked="checked"
-              :attributes="attributes"
-              :show-undo-button="false"
-              :show-all-selected="true"
-              @update:checked="temporaryChecked = $event"
-            />
-            <DialogFooter>
-              <Button
-                type="submit"
-                @click="submitFilters"
-              >
-                Änderungen speichern
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
-      <ExperimentUndoFilters
-        :checked="checked"
-        class="w-full sm:w-auto mt-2 sm:mt-0"
-        @update:checked="checked = $event"
-      />
-    </div>
 
-    <!-- Experiment Count & Sorting -->
-    <div class="flex flex-col sm:flex-row gap-1 justify-between items-center">
-      <div class="order-2 sm:order-1 pt-2 sm:pt-0 w-full sm:w-auto flex items-center gap-4">
-        <span>{{ isLoading ? '...' : data?.pagination.total || 0 }} Experimente gefunden</span>
+      <Separator />
+
+      <!-- Search Scope Multi-Select Popover -->
+      <ExperimentSearchScopeSelector
+        :search-title="searchTitle"
+        :search-sections="searchSections"
+        :sections="sections"
+        @toggle-title="toggleSearchTitle"
+        @toggle-section="toggleSearchSection"
+        @select-all="selectAllSearchScopes"
+        @select-none="selectNoSearchScopes"
+      />
+
+      <template v-if="user">
+        <Separator />
         <Button
           variant="outline"
           size="sm"
+          class="w-full justify-start"
           as-child
         >
-          <NuxtLink
-            v-if="user"
-            to="/experiments/favorites"
-          >
+          <NuxtLink to="/experiments/favorites">
             <Icon
               name="heroicons:heart"
               class="mr-2 h-4 w-4 text-red-500"
@@ -387,150 +304,260 @@ watch([sort, attributeFilter, page, pageSize, search, searchTitle, sectionSearch
             Zu meinen Favoriten
           </NuxtLink>
         </Button>
-      </div>
-      <div class="w-full sm:w-64 order-1 sm:order-2">
-        <MultiSelect
-          :model-value="sort"
-          :options="sortOptions"
-          :value-for-option="(option) => option.label"
-          search-placeholder="Sortierung"
-          :allow-none="false"
-          @update:model-value="sort = $event"
-        >
-          <template #empty>
-            Sortierung
-          </template>
-          <template #preview="{ selected }">
-            {{ sortOptions.find((option) => option.id === selected[0])?.label }}
-          </template>
-          <template #option="{ option }">
-            {{ option.label }}
-          </template>
-        </MultiSelect>
-      </div>
-    </div>
-    <!-- Experiments -->
-    <div v-if="!isLoading">
-      <div class="order-3 sm:order-2 pt-2 sm:pt-0 w-full sm:w-auto text-xl font-bold mt-4">
-        Alle Experimente
-      </div>
-      <div class="grid gap-4 min-h-96 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        <NuxtLink
-          v-for="experiment in data?.items"
-          :key="experiment.id"
-          :to="`/experiments/${experiment.slug}`"
-          class="relative group border-0"
-        >
-          <Card class="flex flex-col h-full">
-            <CardContent class="relative grow flex flex-col p-0 rounded-t-lg overflow-hidden">
-              <!-- Image + Overlay Container (size determined by overlay) -->
-              <div class="relative w-full min-h-[150px] flex flex-col items-center justify-center h-full">
-                <!-- Image that adjusts to overlay size -->
-                <NuxtPicture
-                  format="webp,avif"
-                  width="470"
-                  :src="experiment.previewImage?.path ?? 'experiment_placeholder.png'"
-                  alt="Preview Image"
-                  :img-attrs="{
-                    class:
-                      'absolute inset-0 w-full h-full '
-                      + (experiment.previewImage?.path ? 'object-contain' : 'object-cover'),
-                  }"
-                />
+      </template>
+    </aside>
 
-                <!-- Overlay Content (Defines Section Size) -->
-                <div
-                  class="relative z-10 p-3 w-full bg-black bg-opacity-50 text-white opacity-0 group-hover:opacity-100 transition-opacity h-full flex items-center justify-center"
-                >
-                  <div class="grid grid-cols-2 gap-1">
-                    <template
-                      v-for="attribute in attributes"
-                      :key="attribute.id"
+    <!-- Main Content Column -->
+    <div class="min-w-0 space-y-4">
+      <!-- Compact Mobile & Tablet Controls -->
+      <div class="flex items-center gap-2 lg:hidden">
+        <div class="flex-1 md:hidden">
+          <ExperimentSearch
+            :search="search"
+            @update:search="search = $event"
+          />
+        </div>
+
+        <Dialog v-model:open="filterDialogOpen">
+          <DialogTrigger as-child>
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-9 shrink-0"
+            >
+              <Icon
+                name="heroicons:adjustments-horizontal"
+                class="mr-1.5 h-4 w-4"
+              />
+              Filter
+              <Badge
+                v-if="activeFilterCount > 0"
+                variant="secondary"
+                class="ml-1.5 h-5 rounded-full px-1.5 text-[11px] tabular-nums"
+              >
+                {{ activeFilterCount }}
+              </Badge>
+            </Button>
+          </DialogTrigger>
+          <DialogContent class="sm:max-w-[440px] max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Filter & Sucheinstellungen</DialogTitle>
+            </DialogHeader>
+            <div class="space-y-5 py-2 px-1">
+              <ExperimentFilters
+                :checked="checked"
+                :attributes="attributes"
+                :show-undo-button="false"
+                :show-all-selected="true"
+                @update:checked="checked = $event"
+              />
+              <Separator />
+              <ExperimentSearchScopeSelector
+                :search-title="searchTitle"
+                :search-sections="searchSections"
+                :sections="sections"
+                @toggle-title="toggleSearchTitle"
+                @toggle-section="toggleSearchSection"
+                @select-all="selectAllSearchScopes"
+                @select-none="selectNoSearchScopes"
+              />
+            </div>
+            <DialogFooter class="flex flex-row justify-between gap-2 sm:justify-between">
+              <Button
+                v-if="activeFilterCount > 0"
+                variant="ghost"
+                type="button"
+                @click="resetAllFilters"
+              >
+                Zurücksetzen
+              </Button>
+              <Button
+                type="button"
+                class="ml-auto"
+                @click="filterDialogOpen = false"
+              >
+                Fertig
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Button
+          v-if="user"
+          variant="outline"
+          size="icon"
+          class="h-9 w-9 shrink-0"
+          aria-label="Zu meinen Favoriten"
+          as-child
+        >
+          <NuxtLink to="/experiments/favorites">
+            <Icon
+              name="heroicons:heart"
+              class="h-4 w-4 text-red-500"
+            />
+          </NuxtLink>
+        </Button>
+      </div>
+
+      <!-- Title + Count Badge + Sort Row -->
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+          Alle Experimente
+          <Badge
+            variant="secondary"
+            class="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums"
+          >
+            {{ isLoading ? "…" : (data?.pagination.total ?? 0) }}
+          </Badge>
+        </h1>
+        <div class="w-44 sm:w-52 shrink-0">
+          <MultiSelect
+            :model-value="sort"
+            :options="sortOptions"
+            :value-for-option="(option) => option.label"
+            search-placeholder="Sortierung"
+            :allow-none="false"
+            @update:model-value="sort = $event"
+          >
+            <template #empty>
+              Sortierung
+            </template>
+            <template #preview="{ selected }">
+              {{ sortOptions.find((option) => option.id === selected[0])?.label }}
+            </template>
+            <template #option="{ option }">
+              {{ option.label }}
+            </template>
+          </MultiSelect>
+        </div>
+      </div>
+
+      <!-- Experiments Grid -->
+      <div
+        v-if="!isLoading"
+        class="space-y-6"
+      >
+        <div class="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+          <NuxtLink
+            v-for="experiment in data?.items"
+            :key="experiment.id"
+            :to="`/experiments/${experiment.slug}`"
+            class="group block h-full focus:outline-none"
+          >
+            <Card class="flex flex-col h-full overflow-hidden transition-shadow hover:shadow-md group-focus-visible:ring-2 group-focus-visible:ring-ring">
+              <!-- Uniform Fixed-Height Banner with Swipe-Up Reveal -->
+              <div class="relative h-52 w-full overflow-hidden bg-muted/20">
+                <!-- Revealed Attribute Info Underneath -->
+                <div class="absolute inset-0 p-3.5 bg-card overflow-y-auto flex flex-col justify-center gap-2 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-visible:opacity-100 group-focus-visible:translate-y-0 transition-all duration-300 ease-out">
+                  <template v-if="getExperimentAttributeRows(experiment).length">
+                    <div
+                      v-for="row in getExperimentAttributeRows(experiment)"
+                      :key="row.id"
+                      class="flex items-start justify-between gap-2 text-xs"
                     >
-                      <div class="text-right">
-                        {{ attribute.name }}
-                      </div>
-                      <div class="flex flex-wrap gap-1">
-                        <template
-                          v-for="attributeValue in experiment.attributes.map((attr) => attr.values).flat()"
-                          :key="attributeValue.id"
+                      <span class="text-muted-foreground font-medium shrink-0 pt-0.5">
+                        {{ row.name }}
+                      </span>
+                      <div class="flex flex-wrap justify-end gap-1">
+                        <Badge
+                          v-for="val in row.values"
+                          :key="val.id"
+                          variant="secondary"
+                          class="h-5 px-1.5 text-[11px] font-normal"
                         >
-                          <Badge
-                            v-if="attribute.values.map((value) => value.id).includes(attributeValue.id)"
-                            class="h-5"
-                          >
-                            {{ attributeValue.value }}
-                          </Badge>
-                        </template>
+                          {{ val.value }}
+                        </Badge>
                       </div>
-                    </template>
-                  </div>
+                    </div>
+                  </template>
+                  <p
+                    v-else
+                    class="text-xs text-muted-foreground text-center"
+                  >
+                    Keine weiteren Attribute
+                  </p>
+                </div>
+
+                <!-- Image Banner (swipes up out of the way on hover/focus) -->
+                <div class="absolute inset-0 z-10 bg-muted/30 transition-transform duration-300 ease-out group-hover:-translate-y-full group-focus-visible:-translate-y-full will-change-transform">
+                  <NuxtPicture
+                    format="webp,avif"
+                    width="470"
+                    :src="experiment.previewImage?.path ?? 'experiment_placeholder.png'"
+                    alt="Preview Image"
+                    class="block w-full h-full"
+                    :img-attrs="{
+                      class: 'w-full h-full object-cover',
+                    }"
+                  />
                 </div>
               </div>
-            </CardContent>
-            <Separator />
-            <!-- Bottom Content -->
-            <CardFooter class="flex flex-col items-start p-4 gap-2 w-full">
-              <CardTitle class="text-primary/80 text-left">
-                {{ experiment.name }}
-                <FavoriteButton
-                  :experiment-id="experiment.id"
-                  :is-favorited-initial="experiment.isFavorited ?? false"
-                />
-              </CardTitle>
-              <div class="flex flex-col sm:flex-row gap-2 w-full">
-                <Badge class="text-left">
-                  <Icon
-                    name="heroicons:clock"
-                    class="mr-2 h-4 w-4"
+
+              <Separator />
+
+              <!-- Card Footer -->
+              <CardFooter class="flex flex-col items-start p-4 gap-2.5 flex-1">
+                <CardTitle class="text-base font-semibold leading-snug line-clamp-2 text-foreground group-hover:text-primary transition-colors">
+                  {{ experiment.name }}
+                </CardTitle>
+                <div class="flex items-center justify-between gap-2 w-full">
+                  <Badge class="text-left">
+                    <Icon
+                      name="heroicons:clock"
+                      class="mr-1.5 h-3.5 w-3.5"
+                    />
+                    {{ experiment.duration }} Min.
+                  </Badge>
+                  <ExperimentRating
+                    :experiment="experiment"
+                    :small="true"
                   />
-                  {{ experiment.duration }} Min.
-                </Badge>
-                <ExperimentRating
-                  :experiment="experiment"
-                  :small="true"
-                />
-              </div>
-              <!-- Signs Preview -->
-              <div class="flex items-center gap-1 flex-wrap mt-1">
-                <template
-                  v-for="sign in getPreviewSigns(experiment.signs)"
-                  :key="sign.id"
+                </div>
+                <div
+                  v-if="experiment.signs.length"
+                  class="flex items-center gap-1.5 flex-wrap mt-auto pt-1"
                 >
                   <img
+                    v-for="sign in getPreviewSigns(experiment.signs)"
+                    :key="sign.id"
                     :src="getSignIconUrl(sign)"
                     :alt="sign.name"
-                    class="w-8 h-8 object-contain"
+                    class="w-7 h-7 object-contain"
                     :title="sign.name"
                   >
-                </template>
+                  <span
+                    v-if="hasMoreSigns(experiment.signs)"
+                    class="text-muted-foreground text-xs font-semibold"
+                  >
+                    …
+                  </span>
+                </div>
+              </CardFooter>
+            </Card>
+          </NuxtLink>
+        </div>
 
-                <!-- Simple overflow indicator -->
-                <span
-                  v-if="hasMoreSigns(experiment.signs)"
-                  class="text-gray-500 text-sm font-semibold"
-                >
-                  …
-                </span>
-              </div>
-            </CardFooter>
-          </Card>
-        </NuxtLink>
+        <MyPagination
+          v-model="page"
+          :page-meta="data?.pagination"
+        />
       </div>
 
-      <MyPagination
-        v-model="page"
-        :page-meta="data?.pagination"
-      />
-    </div>
-    <div v-if="isLoading">
-      <div class="grid gap-4 min-h-96 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <!-- Loading Skeletons -->
+      <div
+        v-else
+        class="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+      >
         <div
-          v-for="index in 8"
+          v-for="index in 6"
           :key="index"
-          class="flex flex-col space-y-3 items-center justify-center h-full w-full"
+          class="flex flex-col rounded-xl border overflow-hidden"
         >
-          <Skeleton class="h-full w-full min-h-[300px] rounded-xl" />
+          <Skeleton class="h-52 w-full rounded-none" />
+          <div class="p-4 space-y-2.5">
+            <Skeleton class="h-5 w-3/4" />
+            <Skeleton class="h-4 w-1/2" />
+          </div>
         </div>
       </div>
     </div>

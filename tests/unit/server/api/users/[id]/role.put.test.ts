@@ -25,7 +25,6 @@ describe("Api Route PUT /api/users/{id}", () => {
   })
 
   u.mockPrismaForIdPut(context, "user")
-  prisma.user.count = vi.fn().mockResolvedValue(1) // for last-admin guard
 
   {
     expectTypeOf<EndpointResult<typeof endpoint>>().toEqualTypeOf<typeof expected>()
@@ -33,10 +32,23 @@ describe("Api Route PUT /api/users/{id}", () => {
     u.testIdFails(context)
     u.testAuthFail(context, [users.guest, users.user, users.mod])
 
-    it("prevents demoting last admin", async () => {
+    it("prevents promoting a user to admin", async () => {
+      prisma.user.update = vi.fn()
+      const event = u.getEvent({
+        ...context,
+        body: { role: "ADMIN" },
+      })
+
+      await expect(endpoint(event)).rejects.toThrow("Cannot promote users to admin")
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
+    it("prevents demoting an admin even when other admins remain", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({ ...data, role: "ADMIN" })
-      prisma.user.count = vi.fn().mockResolvedValueOnce(1)
-      await expect(endpoint(u.getEvent(context))).rejects.toThrow("Cannot demote the last admin user")
+      prisma.user.count = vi.fn().mockResolvedValueOnce(2)
+      prisma.user.update = vi.fn()
+      await expect(endpoint(u.getEvent(context))).rejects.toThrow("Cannot demote an admin user")
+      expect(prisma.user.update).not.toHaveBeenCalled()
     })
   }
 })

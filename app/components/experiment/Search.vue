@@ -21,23 +21,25 @@ function update(value: string) {
       :model-value="search"
       type="text"
       placeholder="Suchen..."
-      class="pl-10"
+      class="pl-9 pr-9 h-9"
       @input="update($event.target.value)"
     />
-    <span class="absolute start-0 inset-y-0 flex items-center justify-center px-3">
+    <span class="absolute start-0 inset-y-0 flex items-center justify-center px-3 pointer-events-none">
       <Icon
         name="heroicons:magnifying-glass"
-        class="w-5 h-5 text-muted-foreground"
+        class="w-4 h-4 text-muted-foreground"
       />
     </span>
     <button
+      v-if="search"
       type="button"
-      class="absolute end-0 inset-y-0 flex items-center justify-center px-3"
+      aria-label="Suche leeren"
+      class="absolute end-0 inset-y-0 flex items-center justify-center px-3 text-muted-foreground hover:text-foreground transition-colors"
       @click="update('')"
     >
       <Icon
         name="heroicons:x-mark"
-        class="w-5 h-5 text-muted-foreground"
+        class="w-4 h-4"
       />
     </button>
   </div>

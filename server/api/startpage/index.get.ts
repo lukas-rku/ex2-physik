@@ -20,7 +20,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "Startpage not found" })
   }
 
-  return result as Startpage
+  return {
+    ...result,
+    text: sanitizeHTML(result.text),
+  } as Startpage
 })
 
 defineRouteMeta({

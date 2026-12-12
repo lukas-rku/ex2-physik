@@ -27,26 +27,28 @@ async function submitRating(newRating: number) {
 </script>
 
 <template>
-  <div
+  <Card
     v-if="canRate"
-    class="flex flex-col"
+    class="p-5 space-y-3"
   >
-    <h1 class="text-4xl font-extrabold mr-2 pb-4">
+    <h2 class="text-lg font-semibold">
       Reproduzierbarkeit des Versuchs bewerten
-    </h1>
+    </h2>
 
-    <div class="flex flex-col sm:flex-row items-center space-y-4 sm:space-y-0 sm:space-x-4">
+    <div class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
       <ExperimentRatingStars
         :selected="ownRating?.value ?? 0"
         :editable="true"
         @update:selected="submitRating"
       />
       <Button
+        v-if="ownRating"
         variant="outline"
+        size="sm"
         @click="deleteRating"
       >
         Eigene Bewertung entfernen
       </Button>
     </div>
-  </div>
+  </Card>
 </template>

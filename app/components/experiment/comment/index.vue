@@ -116,12 +116,27 @@ async function handleVote(commentId: string) {
       class="mb-8"
     >
       <form
-        class="flex flex-col gap-4 border p-4 bg-card rounded-2xl"
+        class="flex flex-col gap-3 rounded-xl border bg-card p-5"
         @submit="onSubmit"
       >
-        <h2 class="text-xl font-bold">
-          Neuer Kommentar
-        </h2>
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="text-lg font-semibold">
+            Neuer Kommentar
+          </h2>
+          <Button
+            variant="default"
+            size="sm"
+            type="submit"
+            :disabled="loading"
+          >
+            <Icon
+              v-if="loading"
+              name="lucide:loader-2"
+              class="mr-2 h-4 w-4 animate-spin"
+            />
+            Kommentieren
+          </Button>
+        </div>
         <FormField
           v-slot="{ componentField, errorMessage }"
           name="text"
@@ -145,21 +160,6 @@ async function handleVote(commentId: string) {
             </p>
           </FormItem>
         </FormField>
-
-        <div class="flex items-center justify-end gap-3 h-10">
-          <Button
-            variant="default"
-            type="submit"
-            :disabled="loading"
-          >
-            <Icon
-              v-if="loading"
-              name="lucide:loader-2"
-              class="mr-2 h-4 w-4 animate-spin"
-            />
-            Kommentieren
-          </Button>
-        </div>
       </form>
     </div>
 

@@ -14,17 +14,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 400, message: "Invalid role" })
   }
 
+  if (newRole === "ADMIN") {
+    throw createError({ status: 403, message: "Cannot promote users to admin" })
+  }
+
   const target = await prisma.user.findUnique({ where })
   if (!target) {
     throw createError({ status: 404, message: "User not found" })
   }
 
-  // Guard: prevent demoting the last remaining admin
-  if (target.role === "ADMIN" && newRole !== "ADMIN") {
-    const adminCount = await prisma.user.count({ where: { role: "ADMIN" } })
-    if (adminCount === 1) {
-      throw createError({ status: 400, message: "Cannot demote the last admin user" })
-    }
+  // Prevent changing admin accounts
+  if (target.role === "ADMIN") {
+    throw createError({ status: 400, message: "Cannot demote an admin user" })
   }
 
   const updated = await prisma.user.update({ where, data: { role: newRole } })
@@ -56,7 +57,7 @@ defineRouteMeta({
         "application/json": {
           schema: {
             type: "object",
-            properties: { role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] } },
+            properties: { role: { type: "string", enum: ["USER", "EDITOR"] } },
             required: ["role"],
           },
         },
@@ -64,7 +65,8 @@ defineRouteMeta({
     },
     responses: {
       200: { description: "Role updated" },
-      400: { description: "Invalid input or last admin demotion forbidden" },
+      400: { description: "Invalid input or admin demotion forbidden" },
+      403: { description: "Admin promotion forbidden" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },
