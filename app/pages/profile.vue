@@ -16,7 +16,10 @@ const { data: ownExperiments } = await useLazyFetch("/api/experiments/mine", {
 })
 const { data: experimentsToReview } = await useFetch("/api/experiments/in-review?pageSize=0")
 
-const emailVerifiedPopoverOpen = ref(false)
+const hasTouchInput = ref(false)
+onMounted(() => {
+  hasTouchInput.value = window.matchMedia("(any-pointer: coarse)").matches
+})
 
 const verifiedValue = user.value?.emailVerified
   ? "verifiziert"
@@ -36,7 +39,6 @@ async function sendVerificationEmail() {
     description: "Bitte überprüfe deinen Posteingang",
     variant: "success",
   })
-  emailVerifiedPopoverOpen.value = false
 }
 
 function numberOfExperimentsToReview(): string {
@@ -245,42 +247,67 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
                   {{ capitalizeFirstLetter(user.role) }}
                 </Badge>
               </div>
-              <div class="flex items-center justify-center sm:justify-start space-x-2">
-                <p class="text-muted-foreground">
-                  {{ user.email }}
-                </p>
-                <Popover
-                  :open="emailVerifiedPopoverOpen"
-                  @update:open="emailVerifiedPopoverOpen = $event"
-                >
-                  <PopoverTrigger as-child>
-                    <Icon
-                      v-if="user.emailVerified"
-                      size="1.2em"
-                      class="text-success-foreground"
-                      name="heroicons:check-badge"
-                    />
+              <div class="flex flex-col items-center sm:items-start">
+                <div class="flex flex-col items-center sm:flex-row sm:items-center sm:justify-start sm:space-x-2">
+                  <div class="flex items-center justify-center space-x-2">
+                    <p class="text-muted-foreground">
+                      {{ user.email }}
+                    </p>
+                    <Popover
+                      v-if="user.emailVerified && hasTouchInput"
+                    >
+                      <PopoverTrigger as-child>
+                        <Icon
+                          size="1.2em"
+                          class="text-success-foreground"
+                          name="heroicons:check-badge"
+                        />
+                      </PopoverTrigger>
+                      <PopoverContent class="w-auto">
+                        <p class="text-sm text-muted-foreground px-1">
+                          E-Mail ist {{ verifiedValue }}
+                        </p>
+                      </PopoverContent>
+                    </Popover>
+                    <HoverCard
+                      v-else-if="user.emailVerified"
+                      :open-delay="100"
+                    >
+                      <HoverCardTrigger as-child>
+                        <Icon
+                          size="1.2em"
+                          class="text-success-foreground"
+                          name="heroicons:check-badge"
+                        />
+                      </HoverCardTrigger>
+                      <HoverCardContent class="w-auto">
+                        <p class="text-sm text-muted-foreground px-1">
+                          E-Mail ist {{ verifiedValue }}
+                        </p>
+                      </HoverCardContent>
+                    </HoverCard>
                     <Icon
                       v-else
                       size="1.2em"
                       class="text-destructive"
                       name="heroicons:exclamation-circle"
                     />
-                  </PopoverTrigger>
-                  <PopoverContent class="w-auto">
-                    <p class="text-sm text-muted-foreground px-1">
-                      E-Mail ist {{ verifiedValue }}
-                    </p>
-                    <Button
-                      v-if="!user.emailVerified"
-                      variant="outline"
-                      class="mt-3 w-full"
-                      @click="sendVerificationEmail"
-                    >
-                      E-Mail verifizieren
-                    </Button>
-                  </PopoverContent>
-                </Popover>
+                  </div>
+                  <span
+                    v-if="!user.emailVerified"
+                    class="text-destructive"
+                  >
+                    E-Mail ist {{ verifiedValue }}
+                  </span>
+                </div>
+                <Button
+                  v-if="!user.emailVerified"
+                  variant="outline"
+                  class="mt-2"
+                  @click="sendVerificationEmail"
+                >
+                  E-Mail verifizieren
+                </Button>
               </div>
             </div>
           </div>
