@@ -56,30 +56,81 @@ function numberOfOwnExperiments(): string {
 const twofaStatus = ref<{ enabled: boolean }>({ enabled: false })
 const twofaLoading = ref(false)
 const twofaCode = ref("")
-const twofaRecoveryCodes = ref<string[] | null>(null)
+const pendingRecovery = ref<{ batchId: string, recoveryCodes: string[] } | null>(null)
+const recoveryRevealed = ref(false)
+const recoverySaved = ref(false)
+const recoveryLoadFailed = ref(false)
+const copyRecoveryCodes = useCopyRecoveryCodes()
 const twofaReplacementCode = ref("")
 
 const { data: twofaStatusData } = await useFetch("/api/2fa/status")
 if (twofaStatusData?.value) {
   twofaStatus.value = twofaStatusData.value
+  twofaLoading.value = twofaStatus.value.enabled
 }
 
+function showPendingRecovery(batch: typeof pendingRecovery.value) {
+  pendingRecovery.value = batch
+  // A new or restored batch always starts masked and unconfirmed.
+  recoveryRevealed.value = false
+  recoverySaved.value = false
+}
+
+async function loadPendingRecovery() {
+  twofaLoading.value = true
+  try {
+    const { pending } = await $fetch("/api/2fa/recoveries")
+    showPendingRecovery(pending)
+    recoveryLoadFailed.value = false
+  } catch {
+    recoveryLoadFailed.value = true
+  } finally {
+    twofaLoading.value = false
+  }
+}
+
+// Fetch pending codes in the browser so they stay out of the SSR payload.
+onMounted(() => {
+  if (twofaStatus.value.enabled) void loadPendingRecovery()
+})
+
 async function regenerateRecoveryCodes() {
-  if (twofaLoading.value || !twofaCode.value) return
+  if (twofaLoading.value || pendingRecovery.value || recoveryLoadFailed.value || !twofaCode.value.trim()) return
   twofaLoading.value = true
   try {
     const res = await $fetch("/api/2fa/recoveries", { method: "POST", body: { code: twofaCode.value } })
-    if (res?.recoveryCodes) {
-      twofaRecoveryCodes.value = res.recoveryCodes
-      toast({
-        title: "Wiederherstellungscodes neu erzeugt",
-        description: "Die neuen Codes wurden erfolgreich generiert.",
-        variant: "success",
-      })
-      twofaCode.value = ""
-    }
+    showPendingRecovery(res)
+    twofaCode.value = ""
+    toast({
+      title: "Wiederherstellungscodes neu erzeugt",
+      description: "Die neuen Codes wurden erfolgreich generiert.",
+      variant: "success",
+    })
   } catch (e: unknown) {
     toast({ title: "2FA Error", description: getErrorMessage(e), variant: "destructive" })
+  } finally {
+    twofaLoading.value = false
+  }
+}
+
+async function confirmRecoverySaved() {
+  if (!pendingRecovery.value || !recoverySaved.value || twofaLoading.value) return
+  twofaLoading.value = true
+  try {
+    await $fetch("/api/2fa/recoveries", {
+      method: "DELETE",
+      body: { batchId: pendingRecovery.value.batchId, saved: true },
+    })
+    showPendingRecovery(null)
+  } catch (e: unknown) {
+    if (e && typeof e === "object" && "statusCode" in e && e.statusCode === 409) {
+      await loadPendingRecovery()
+    }
+    toast({
+      title: "Speicherung nicht bestätigt",
+      description: "Bitte prüfe die angezeigten Codes und versuche es erneut.",
+      variant: "destructive",
+    })
   } finally {
     twofaLoading.value = false
   }
@@ -103,22 +154,10 @@ async function replaceTwofa() {
   }
 }
 
-function copyRecoveryCodes() {
-  if (twofaRecoveryCodes.value && twofaRecoveryCodes.value.length > 0) {
-    navigator.clipboard.writeText(twofaRecoveryCodes.value.join("\n"))
-  } else {
-    toast({
-      title: "Keine Wiederherstellungscodes",
-      description: "Es sind keine Wiederherstellungscodes verfügbar.",
-      variant: "destructive",
-    })
-  }
-}
-
 function downloadRecoveryCodes() {
-  if (!twofaRecoveryCodes.value || twofaRecoveryCodes.value.length === 0) return
+  if (!pendingRecovery.value) return
 
-  const blob = new Blob([twofaRecoveryCodes.value.join("\n")], { type: "text/plain" })
+  const blob = new Blob([pendingRecovery.value.recoveryCodes.join("\n")], { type: "text/plain" })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
@@ -318,20 +357,32 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
           class="space-y-4"
         >
           <div class="grid gap-2 max-w-xs">
-            <label class="text-sm font-medium">Wiederherstellungscodes neu erzeugen</label>
+            <label
+              for="twofa-regeneration-code"
+              class="text-sm font-medium"
+            >Wiederherstellungscodes neu erzeugen</label>
+            <p
+              id="twofa-regeneration-warning"
+              class="text-sm text-muted-foreground"
+            >
+              Sobald du neue Codes erzeugst, werden deine bisherigen Wiederherstellungscodes <strong class="text-destructive">sofort ungültig</strong>.
+            </p>
             <div class="flex space-x-2">
               <Input
+                id="twofa-regeneration-code"
                 v-model="twofaCode"
                 class="h-10"
                 placeholder="2FA-Code"
                 inputmode="text"
                 maxlength="11"
+                aria-describedby="twofa-regeneration-warning"
+                :disabled="twofaLoading || !!pendingRecovery || recoveryLoadFailed"
                 @keyup.enter="regenerateRecoveryCodes"
               />
               <Button
                 class="h-10"
                 variant="outline"
-                :loading="twofaLoading"
+                :disabled="twofaLoading || !!pendingRecovery || recoveryLoadFailed || !twofaCode.trim()"
                 @click="regenerateRecoveryCodes"
               >
                 Bestätigen
@@ -339,37 +390,91 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
             </div>
           </div>
           <div
-            v-if="twofaRecoveryCodes"
+            v-if="recoveryLoadFailed"
+            class="space-y-2"
+          >
+            <p
+              class="text-sm text-destructive"
+              role="alert"
+            >
+              Offene Wiederherstellungscodes konnten nicht geladen werden.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              :disabled="twofaLoading"
+              @click="loadPendingRecovery"
+            >
+              Erneut versuchen
+            </Button>
+          </div>
+          <div
+            v-if="pendingRecovery"
             class="space-y-2"
           >
             <div class="text-sm font-medium">
               Neue Wiederherstellungscodes
             </div>
-            <ul class="text-sm grid grid-cols-2 gap-2">
+            <p class="text-sm text-muted-foreground">
+              Bewahre die Codes sicher auf. Nach dem Bestätigen kannst du sie hier nicht erneut anzeigen.
+            </p>
+            <ul
+              class="text-sm grid grid-cols-2 gap-2"
+              :class="{ 'blur-sm select-none': !recoveryRevealed }"
+              :aria-hidden="!recoveryRevealed"
+            >
               <li
-                v-for="c in twofaRecoveryCodes"
-                :key="c"
+                v-for="(code, index) in pendingRecovery.recoveryCodes"
+                :key="index"
                 class="font-mono p-2 border rounded"
               >
-                {{ c }}
+                {{ recoveryRevealed ? code : "•••••-•••••" }}
               </li>
             </ul>
-            <div class="flex space-x-2 mt-1">
+            <Button
+              v-if="!recoveryRevealed"
+              size="sm"
+              variant="outline"
+              @click="recoveryRevealed = true"
+            >
+              Wiederherstellungscodes anzeigen
+            </Button>
+            <template v-else>
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="twofaLoading"
+                  @click="copyRecoveryCodes(pendingRecovery.recoveryCodes)"
+                >
+                  Kopieren
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="twofaLoading"
+                  @click="downloadRecoveryCodes"
+                >
+                  Als .txt speichern
+                </Button>
+              </div>
+              <label class="flex items-start gap-2 text-sm">
+                <input
+                  v-model="recoverySaved"
+                  class="mt-1"
+                  type="checkbox"
+                  :disabled="twofaLoading"
+                >
+                Ich habe meine Wiederherstellungscodes gespeichert.
+              </label>
               <Button
                 size="sm"
-                variant="outline"
-                @click="copyRecoveryCodes"
+                :disabled="!recoverySaved || twofaLoading"
+                @click="confirmRecoverySaved"
               >
-                Kopieren
+                Bestätigen und ausblenden
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                @click="downloadRecoveryCodes"
-              >
-                Als .txt speichern
-              </Button>
-            </div>
+            </template>
           </div>
           <form
             class="grid gap-2 max-w-xs"

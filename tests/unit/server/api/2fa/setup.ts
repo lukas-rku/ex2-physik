@@ -69,6 +69,7 @@ export function setupTwofaMocks() {
       verifyTwofaCookie: vi.fn().mockReturnValue(false),
       isTwofaGloballyEnabled: vi.fn().mockReturnValue(true),
       pendingTwofaSetup: vi.fn().mockResolvedValue({ data: {}, update: vi.fn() }),
+      pendingRegeneratedRecoveries: vi.fn().mockResolvedValue({ update: vi.fn() }),
       confirmTwofaSession: vi.fn(),
       generateSecret: vi.fn().mockResolvedValue("JBSWY3DPEHPK3PXP"),
       buildOtpauthUrl: vi.fn().mockReturnValue(

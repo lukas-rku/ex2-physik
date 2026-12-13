@@ -1,4 +1,5 @@
 import { auth, getSessionUser, getUserOrThrowError } from "~~/server/utils/auth"
+import { regeneratedRecoveriesCookie, regeneratedRecoveriesPath } from "~~/server/utils/twofa"
 
 // These authentication flows must work before a user has verified a second factor.
 const publicAuthRoutes = new Set([
@@ -33,6 +34,7 @@ export default defineEventHandler(async (event) => {
     // Expire the HTTP-only proof alongside Better Auth's session cookie.
     deleteCookie(event, "twofa_verified", { path: "/" })
     deleteCookie(event, "twofa_setup", { path: "/api/2fa" })
+    deleteCookie(event, regeneratedRecoveriesCookie, { path: regeneratedRecoveriesPath })
   }
   return response
 })

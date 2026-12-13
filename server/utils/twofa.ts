@@ -90,6 +90,19 @@ export function pendingTwofaSetup(event: H3Event) {
   })
 }
 
+export const regeneratedRecoveriesCookie = "twofa_recoveries"
+export const regeneratedRecoveriesPath = "/api/2fa/recoveries"
+
+export function pendingRegeneratedRecoveries(event: H3Event) {
+  // Keep the unconfirmed copy sealed and bound to the login that generated it.
+  return useSession<{ batchId: string, recoveryCodes: string[], hashes: string[] }>(event, {
+    name: regeneratedRecoveriesCookie,
+    password: sessionSigningKey(event).toString("hex"),
+    sessionHeader: false,
+    cookie: { httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production", path: regeneratedRecoveriesPath },
+  })
+}
+
 export function requireTwofaVerification(event: H3Event, userId: string): string {
   const sessionToken = event.context.twofaSessionToken
   const proof = getCookie(event, "twofa_verified")

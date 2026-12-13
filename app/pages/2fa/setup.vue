@@ -13,7 +13,7 @@ const saved = ref(false)
 const cancelled = ref(false)
 const busy = ref(false)
 const error = ref("")
-const copyStatus = ref("")
+const copyRecoveryCodes = useCopyRecoveryCodes()
 
 async function loadSetup() {
   busy.value = true
@@ -73,15 +73,6 @@ async function finishSetup() {
   }
 }
 
-async function copyCodes() {
-  try {
-    await navigator.clipboard.writeText(codes.value.join("\n"))
-    copyStatus.value = "Codes kopiert."
-  } catch {
-    copyStatus.value = "Kopieren fehlgeschlagen. Du kannst die Codes als Datei herunterladen."
-  }
-}
-
 async function cancelSetup() {
   if (busy.value) return
   busy.value = true
@@ -138,7 +129,7 @@ onBeforeRouteLeave(() => cancelled.value || !codes.value.length || saved.value)
         <template v-else>
           <Button
             variant="outline"
-            @click="copyCodes"
+            @click="copyRecoveryCodes(codes)"
           >
             Alle kopieren
           </Button>
@@ -147,12 +138,6 @@ onBeforeRouteLeave(() => cancelled.value || !codes.value.length || saved.value)
             :href="'data:text/plain;charset=utf-8,' + encodeURIComponent(codes.join('\n'))"
             download="wiederherstellungscodes.txt"
           >Als .txt herunterladen</a>
-          <p
-            v-if="copyStatus"
-            role="status"
-          >
-            {{ copyStatus }}
-          </p>
           <label><input
             v-model="saved"
             type="checkbox"
