@@ -155,36 +155,50 @@ onBeforeRouteLeave(() => cancelled.value || !codes.value.length || saved.value)
         class="grid gap-4"
         @submit.prevent="confirmCode"
       >
-        <ol class="list-decimal space-y-1 pl-5 text-sm">
-          <li>Öffne deine Authenticator-App und füge über „+“ ein Konto hinzu.</li>
-          <li>Scanne den QR-Code oder wähle in der App die manuelle Eingabe. Verwende den Schlüssel unten und wähle „zeitbasiert“ (TOTP).</li>
-          <li>Gib den aktuellen sechsstelligen Code aus der App ein.</li>
-        </ol>
+        <p class="text-sm">
+          Tippe in deiner Authenticator-App auf „+“ und scanne den QR-Code.
+        </p>
+        <!-- Keep the setup tab open so reading help doesn't restart setup or discard input. -->
+        <NuxtLink
+          to="/2fa/help"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm underline underline-offset-4"
+        >
+          Noch keine Authenticator-App? Zur Anleitung (neuer Tab)
+        </NuxtLink>
         <img
           :src="qr"
           alt="QR-Code für deine Authenticator-App"
           class="mx-auto max-w-full"
         >
+        <details class="text-sm">
+          <summary class="cursor-pointer">
+            QR-Code kann nicht gescannt werden?
+          </summary>
+          <div class="mt-2 grid gap-2">
+            <p>Wähle in der App die manuelle Eingabe und als Typ „Zeitbasiert“ (TOTP), falls die App danach fragt.</p>
+            <label for="setup-secret">Schlüssel zur manuellen Eingabe</label>
+            <Input
+              id="setup-secret"
+              :model-value="secret"
+              class="font-mono"
+              readonly
+            />
+          </div>
+        </details>
         <div class="grid gap-1">
-          <label for="setup-secret">Schlüssel zur manuellen Eingabe</label>
+          <label for="setup-code">Sechsstelliger Code aus der App</label>
           <Input
-            id="setup-secret"
-            :model-value="secret"
-            class="font-mono"
-            readonly
+            id="setup-code"
+            v-model="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            pattern="[0-9]{6}"
+            required
           />
         </div>
-        <label for="setup-code">Sechsstelliger Code aus der App</label>
-        <Input
-          id="setup-code"
-          v-model="code"
-          placeholder="6 Ziffern aus der App, z.B. 123456"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          maxlength="6"
-          pattern="[0-9]{6}"
-          required
-        />
         <Button
           type="submit"
           :disabled="busy || !/^\d{6}$/.test(code)"

@@ -1,7 +1,10 @@
 import type { TwofaStatus } from "~~/shared/types/TwofaStatus.type"
 
 // Public pages render with guest permissions while 2FA is pending. The API checks experiment visibility.
-const publicPages = new Set(["index", "experiments", "experiments-slug", "legal-slug", "login", "register", "reset-password"])
+const publicPages = new Set([
+  "index", "experiments", "experiments-slug", "legal-slug", "login", "register", "reset-password",
+  "2fa-help", // The static setup guide must be readable before 2FA is complete.
+])
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (!to.matched.length || publicPages.has(String(to.name))) return
