@@ -1,4 +1,7 @@
-import type { NotificationType } from "@prisma/client"
+import type { NotificationType, Prisma } from "@prisma/client"
+
+/** Prisma client or transaction client, to create notifications in the same transaction as other changes */
+type Db = Prisma.TransactionClient
 
 interface CreateNotificationOptions {
   userId: string
@@ -11,9 +14,10 @@ interface CreateNotificationOptions {
 
 /**
  * Creates a notification for a specific user.
+ * Pass a transaction client to create it atomically with other changes.
  */
-export async function createNotification(options: CreateNotificationOptions) {
-  return prisma.notification.create({
+export async function createNotification(options: CreateNotificationOptions, db: Db = prisma) {
+  return db.notification.create({
     data: {
       userId: options.userId,
       type: options.type,
@@ -49,18 +53,20 @@ export async function notifyEditors(
 
 /**
  * Creates notifications for all admins.
+ * Pass a transaction client to create them atomically with other changes.
  */
 export async function notifyAdmins(
   options: Omit<CreateNotificationOptions, "userId">,
+  db: Db = prisma,
 ) {
-  const admins = await prisma.user.findMany({
+  const admins = await db.user.findMany({
     where: { role: "ADMIN" },
     select: { id: true },
   })
 
   if (admins.length === 0) return
 
-  await prisma.notification.createMany({
+  await db.notification.createMany({
     data: admins.map(admin => ({
       userId: admin.id,
       type: options.type,

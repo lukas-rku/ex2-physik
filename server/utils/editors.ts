@@ -12,5 +12,5 @@ export async function getEditorIds(excludeId?: string | null): Promise<string[]>
     select: { id: true },
   })
 
-  return (editors || []).map(m => m.id)
+  return (editors || []).map(editor => editor.id)
 }

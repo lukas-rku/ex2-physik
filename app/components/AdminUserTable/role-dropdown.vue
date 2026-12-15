@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useToast } from "@/components/ui/toast/use-toast"
+import { ROLE_REVOCATION_REASON_MAX } from "~~/shared/schemas/userRole.schema"
 
 const { toast } = useToast()
 
@@ -14,25 +15,23 @@ const emit = defineEmits<{
   (e: "changed", updated: { role: UserRole, isReviewer: boolean }): void
 }>()
 
-type RoleOption = "USER" | "REVIEWER" | "EDITOR" | "REVIEWER_EDITOR" | "ADMIN"
+type RoleOption = "USER" | "REVIEWER" | "EDITOR" | "REVIEWER_EDITOR"
 
-// A user can be reviewer, editor or both. Admins are never reviewers.
+// A user can be reviewer, editor or both. Admin is not selectable and admin accounts cannot be changed.
 const roleOptions: Record<RoleOption, { role: UserRole, isReviewer: boolean }> = {
   USER: { role: "USER", isReviewer: false },
   REVIEWER: { role: "USER", isReviewer: true },
   EDITOR: { role: "EDITOR", isReviewer: false },
   REVIEWER_EDITOR: { role: "EDITOR", isReviewer: true },
-  ADMIN: { role: "ADMIN", isReviewer: false },
 }
 
 function toOption(role: UserRole, isReviewer: boolean): RoleOption {
-  if (role === "ADMIN") return "ADMIN"
   if (role === "EDITOR") return isReviewer ? "REVIEWER_EDITOR" : "EDITOR"
   return isReviewer ? "REVIEWER" : "USER"
 }
 
 const user = await useUser()
-const canChangeRole = computed(() => user.value?.id !== props.id)
+const canChangeRole = computed(() => user.value?.id !== props.id && props.role !== "ADMIN")
 
 const current = ref<RoleOption>(toOption(props.role, props.isReviewer))
 
@@ -40,7 +39,7 @@ watch(() => [props.role, props.isReviewer] as const, ([role, isReviewer]) => {
   current.value = toOption(role, isReviewer)
 })
 
-const currentLabel = computed(() => formatRoles(roleOptions[current.value]))
+const currentLabel = computed(() => props.role === "ADMIN" ? "Admin" : formatRoles(roleOptions[current.value]))
 
 // Taking away the editor or reviewer role requires a reason, entered in a dialog
 const pendingOption = ref<RoleOption | null>(null)
@@ -58,7 +57,6 @@ function revokedRoles(option: RoleOption): string[] {
   const from = roleOptions[current.value]
   const to = roleOptions[option]
   const revoked: string[] = []
-  if (to.role === "ADMIN") return revoked // promotion, not a demotion
   if (from.isReviewer && !to.isReviewer) revoked.push("Reviewer")
   if (from.role === "EDITOR" && to.role === "USER") revoked.push("Editor")
   return revoked
@@ -123,22 +121,18 @@ async function updateRole(option: RoleOption, revocationReason?: string): Promis
 
 <template>
   <div class="flex flex-row">
-    <DropdownMenu>
+    <DropdownMenu v-if="canChangeRole">
       <DropdownMenuTrigger>
         <div class="flex flex-nowrap">
           <span>{{ currentLabel }}</span>
           <Icon
-            v-if="canChangeRole"
             size="1.2em"
             class="m-0.5 ml-1"
             name="heroicons:pencil"
           />
         </div>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        v-if="canChangeRole"
-        class="w-56"
-      >
+      <DropdownMenuContent class="w-56">
         <DropdownMenuRadioGroup
           :model-value="current"
           @update:model-value="onRoleSelected"
@@ -153,6 +147,7 @@ async function updateRole(option: RoleOption, revocationReason?: string): Promis
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    <span v-else>{{ currentLabel }}</span>
 
     <Dialog
       :open="reasonDialogOpen"
@@ -177,8 +172,12 @@ async function updateRole(option: RoleOption, revocationReason?: string): Promis
               id="demotion-reason"
               v-model="reason"
               :placeholder="`Warum wird die ${pendingRevokedLabel}-Rolle entzogen?`"
+              :maxlength="ROLE_REVOCATION_REASON_MAX"
               rows="5"
             />
+            <p class="text-xs text-muted-foreground text-right">
+              {{ reason.length }} / {{ ROLE_REVOCATION_REASON_MAX }}
+            </p>
           </div>
 
           <DialogFooter>

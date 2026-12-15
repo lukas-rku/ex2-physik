@@ -398,10 +398,14 @@ model EditorApplication {
   status       EditorApplicationStatus @default(PENDING)
   reviewedBy   User?                   @relation("EditorApplicationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   reviewedById String?
+  /// true while the application is pending, null once decided.
+  /// Together with the unique constraint this allows at most one open application per user and type
+  /// (NULL values do not collide in a unique index).
+  isOpen       Boolean?                @default(true)
   createdAt    DateTime                @default(now())
   updatedAt    DateTime                @updatedAt
 
-  @@index([userId, type])
+  @@unique([userId, type, isOpen])
   @@index([status, createdAt])
 }
 

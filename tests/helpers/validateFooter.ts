@@ -27,7 +27,7 @@ import { expect } from "@nuxt/test-utils/playwright"
  */
 export async function validateFooter(page: Page): Promise<void> {
   // Locate the footer
-  const footer = page.locator("footer.bg-muted.text-muted-foreground")
+  const footer = page.locator("footer.border-t.bg-background.text-muted-foreground")
   await expect(footer).toBeVisible()
 
   // Verify current year is displayed

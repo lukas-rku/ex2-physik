@@ -1,4 +1,5 @@
 import { describe, expectTypeOf, vi, it, expect, beforeEach } from "vitest"
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library"
 import { pendingApplication, pendingReviewerApplication } from "./data"
 import endpoint from "~~/server/api/editor-applications/index.post"
 import { users } from "~~/tests/helpers/auth"
@@ -31,13 +32,22 @@ describe("Api Route POST /api/editor-applications", () => {
 
     it("notifies admins", async () => {
       await endpoint(u.getEvent(context))
-      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "EDITOR_APPLICATION_NEW" }))
+      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "EDITOR_APPLICATION_NEW" }), expect.anything())
     })
 
     it("rejects a second pending application", async () => {
       prisma.editorApplication.findFirst = vi.fn().mockResolvedValue({ id: data.id })
       await u.expectErrorObjectMatching(context, { statusCode: 409 })
       expect(prisma.editorApplication.create).not.toHaveBeenCalled()
+    })
+
+    it("rejects a concurrent duplicate application through the unique constraint", async () => {
+      prisma.editorApplication.create = vi.fn().mockRejectedValue(new PrismaClientKnownRequestError(
+        "Unique constraint failed",
+        { code: "P2002", clientVersion: "test", meta: { target: ["userId", "type", "isOpen"] } },
+      ))
+      await u.expectErrorObjectMatching(context, { statusCode: 409 })
+      expect(notifyAdmins).not.toHaveBeenCalled()
     })
 
     u.testZodFail(context, [
@@ -87,7 +97,7 @@ describe("Api Route POST /api/editor-applications (reviewer)", () => {
       expect(prisma.editorApplication.create).toHaveBeenCalledWith({
         data: { userId: users.editor.id, type: "REVIEWER", motivation: data.motivation },
       })
-      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "REVIEWER_APPLICATION_NEW" }))
+      expect(notifyAdmins).toHaveBeenCalledWith(expect.objectContaining({ type: "REVIEWER_APPLICATION_NEW" }), expect.anything())
     })
 
     u.testZodFail(context, [{ body: { type: "ADMIN", motivation: data.motivation } }])

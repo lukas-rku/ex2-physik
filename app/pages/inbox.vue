@@ -66,6 +66,53 @@ const handleMarkAllRead = async () => {
   unreadCount.value = 0
 }
 
+// Long messages are cut after two lines and can be expanded
+const expanded = ref(new Set<string>())
+const overflowing = ref(new Set<string>())
+const messageElements = new Map<string, HTMLElement>()
+
+function setMessageElement(id: string, el: unknown) {
+  if (el instanceof HTMLElement) {
+    messageElements.set(id, el)
+  } else {
+    messageElements.delete(id)
+  }
+}
+
+/** Checks which collapsed messages are cut off, only those get a "Mehr anzeigen" button */
+function measureOverflow() {
+  const result = new Set<string>()
+  for (const [id, el] of messageElements) {
+    if (expanded.value.has(id) || el.scrollHeight > el.clientHeight + 1) {
+      result.add(id)
+    }
+  }
+  overflowing.value = result
+}
+
+function toggleExpanded(id: string) {
+  if (expanded.value.has(id)) {
+    expanded.value.delete(id)
+  } else {
+    expanded.value.add(id)
+  }
+}
+
+watch(() => notifications.value?.items, async () => {
+  await nextTick()
+  measureOverflow()
+})
+
+onMounted(() => {
+  measureOverflow()
+  window.addEventListener("resize", measureOverflow)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", measureOverflow)
+})
+
+const linkLabel = (link: string) => link === "/profile" ? "Zum Profil" : "Ansehen"
+
 const handleLinkClick = async (notif: Notification) => {
   if (!notif.isRead) {
     await markAsRead(notif.id)
@@ -153,9 +200,23 @@ const handleLinkClick = async (notif: Notification) => {
                 <h3 :class="['text-sm leading-none', !notif.isRead ? 'font-bold' : 'font-medium text-foreground/70']">
                   {{ notif.title }}
                 </h3>
-                <p class="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
+                <p
+                  :ref="el => setMessageElement(notif.id, el)"
+                  :class="[
+                    'text-sm text-muted-foreground leading-relaxed break-words',
+                    expanded.has(notif.id) ? 'whitespace-pre-wrap' : 'line-clamp-2',
+                  ]"
+                >
                   {{ notif.message }}
                 </p>
+                <button
+                  v-if="overflowing.has(notif.id)"
+                  type="button"
+                  class="text-xs font-semibold text-primary hover:underline"
+                  @click="toggleExpanded(notif.id)"
+                >
+                  {{ expanded.has(notif.id) ? "Weniger anzeigen" : "Mehr anzeigen" }}
+                </button>
               </div>
               <time class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground pt-0.5">
                 {{ formatDate(notif.createdAt) }}
@@ -172,7 +233,7 @@ const handleLinkClick = async (notif: Notification) => {
                 @click="handleLinkClick(notif)"
               >
                 <NuxtLink :to="notif.link">
-                  Ansehen <ArrowRight class="size-3.5" />
+                  {{ linkLabel(notif.link) }} <ArrowRight class="size-3.5" />
                 </NuxtLink>
               </Button>
               <div v-else />

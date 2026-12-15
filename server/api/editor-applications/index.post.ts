@@ -17,21 +17,33 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 409, message: "There is already a pending application" })
   }
 
-  const application = await prisma.editorApplication.create({
-    data: {
-      userId: user.id,
-      type: body.type,
-      motivation: body.motivation,
-    },
-  })
-
   const label = applicationTypeLabels[body.type]
-  await notifyAdmins({
-    type: body.type === "REVIEWER" ? "REVIEWER_APPLICATION_NEW" : "EDITOR_APPLICATION_NEW",
-    title: `Neue ${label}-Bewerbung`,
-    message: `${user.name} hat sich als ${label} beworben.`,
-    link: "/admin/editor-applications",
-  })
+
+  // Application and admin notifications are saved together or not at all.
+  // The unique constraint on (userId, type, isOpen) catches concurrent duplicate applications
+  // that both passed the check above.
+  const application = await catchPrismaUniqueError(() => prisma.$transaction(async (tx) => {
+    const created = await tx.editorApplication.create({
+      data: {
+        userId: user.id,
+        type: body.type,
+        motivation: body.motivation,
+      },
+    })
+
+    await notifyAdmins({
+      type: body.type === "REVIEWER" ? "REVIEWER_APPLICATION_NEW" : "EDITOR_APPLICATION_NEW",
+      title: `Neue ${label}-Bewerbung`,
+      message: `${user.name} hat sich als ${label} beworben.`,
+      link: "/admin/editor-applications",
+    }, tx)
+
+    return created
+  }), "isOpen")
+
+  if (application === "NOTUNIQUE") {
+    throw createError({ status: 409, message: "There is already a pending application" })
+  }
 
   return application as EditorApplication
 })

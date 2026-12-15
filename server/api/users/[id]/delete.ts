@@ -21,18 +21,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "User not found" })
   }
 
-  // Guard: prevent deleting the last remaining admin
+  // Admin accounts cannot be deleted
   if (target.role === "ADMIN") {
-    const adminCount = await prisma.user.count({
-      where: { role: "ADMIN" },
+    throw createError({
+      status: 400,
+      message: "Cannot delete an admin user",
     })
-
-    if (adminCount === 1) {
-      throw createError({
-        status: 400,
-        message: "Cannot delete the last admin user",
-      })
-    }
   }
 
   // Perform deletion
@@ -76,7 +70,7 @@ export const routeMeta = defineRouteMeta({
           },
         },
       },
-      400: { description: "Cannot delete the last admin user" },
+      400: { description: "Cannot delete an admin user" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },

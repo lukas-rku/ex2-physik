@@ -1,21 +1,18 @@
 import { authorize } from "~~/server/utils/authorization"
 import { userAbilities } from "~~/shared/utils/abilities"
 import { getIdPrismaWhereClause } from "~~/server/utils/prisma"
+import { userRoleUpdateSchema } from "~~/shared/schemas/userRole.schema"
 
 export default defineEventHandler(async (event) => {
   // Admins only
   await authorize(event, userAbilities.put)
   const where = getIdPrismaWhereClause(event)
-  const body = await readBody<{ role?: string, isReviewer?: unknown, reason?: string }>(event)
-  const newRole = body?.role as UserRole | undefined
-  const reason = typeof body?.reason === "string" ? body.reason.trim() : ""
-  const allowedRoles: UserRole[] = ["USER", "EDITOR", "ADMIN"]
+  const body = await readValidatedBody(event, userRoleUpdateSchema.parse)
+  const newRole = body.role
+  const reason = body.reason ?? ""
 
-  if (!newRole || !allowedRoles.includes(newRole)) {
-    throw createError({ status: 400, message: "Invalid role" })
-  }
-  if (body?.isReviewer !== undefined && typeof body.isReviewer !== "boolean") {
-    throw createError({ status: 400, message: "Invalid isReviewer" })
+  if (newRole === "ADMIN") {
+    throw createError({ status: 403, message: "Cannot promote users to admin" })
   }
 
   const target = await prisma.user.findUnique({ where })
@@ -23,45 +20,39 @@ export default defineEventHandler(async (event) => {
     throw createError({ status: 404, message: "User not found" })
   }
 
-  // Admins are never reviewers. Otherwise keep the current reviewer status if not given.
-  const newIsReviewer = newRole === "ADMIN" ? false : (body?.isReviewer as boolean | undefined) ?? target.isReviewer
-
-  // Guard: prevent demoting the last remaining admin
-  if (target.role === "ADMIN" && newRole !== "ADMIN") {
-    const adminCount = await prisma.user.count({ where: { role: "ADMIN" } })
-    if (adminCount === 1) {
-      throw createError({ status: 400, message: "Cannot demote the last admin user" })
-    }
+  // Prevent changing admin accounts
+  if (target.role === "ADMIN") {
+    throw createError({ status: 400, message: "Cannot demote an admin user" })
   }
 
-  // Taking away the editor or reviewer role requires a reason, which is sent to the user.
-  // Promoting to admin is not a demotion, even if the reviewer flag is dropped.
-  const isEditorDemotion = target.role === "EDITOR" && newRole === "USER"
-  const isReviewerRevocation = target.isReviewer && !newIsReviewer && newRole !== "ADMIN"
-  if ((isEditorDemotion || isReviewerRevocation) && !reason) {
+  // Keep the current reviewer status if not given
+  const newIsReviewer = body.isReviewer ?? target.isReviewer
+
+  // Taking away the editor or reviewer role requires a reason, which is sent to the user
+  const revokedRoles: string[] = []
+  if (target.role === "EDITOR" && newRole === "USER") revokedRoles.push("Editor")
+  if (target.isReviewer && !newIsReviewer) revokedRoles.push("Reviewer")
+  if (revokedRoles.length > 0 && !reason) {
     throw createError({ status: 400, message: "A reason is required when revoking the editor or reviewer role" })
   }
 
-  const updated = await prisma.user.update({ where, data: { role: newRole, isReviewer: newIsReviewer } })
+  // Role change and notification are saved together or not at all
+  const updated = await prisma.$transaction(async (tx) => {
+    const result = await tx.user.update({ where, data: { role: newRole, isReviewer: newIsReviewer } })
 
-  if (isEditorDemotion) {
-    await createNotification({
-      userId: updated.id,
-      type: "EDITOR_ROLE_REVOKED",
-      title: "Editor-Rolle entzogen",
-      message: `Dir wurde die Editor-Rolle entzogen. Begründung: ${reason}`,
-      link: "/profile",
-    })
-  }
-  if (isReviewerRevocation) {
-    await createNotification({
-      userId: updated.id,
-      type: "REVIEWER_ROLE_REVOKED",
-      title: "Reviewer-Rolle entzogen",
-      message: `Dir wurde die Reviewer-Rolle entzogen. Begründung: ${reason}`,
-      link: "/profile",
-    })
-  }
+    if (revokedRoles.length > 0) {
+      // One notification, even if both roles are revoked at once
+      const label = revokedRoles.join("- und ")
+      await createNotification({
+        userId: result.id,
+        type: revokedRoles.includes("Editor") ? "EDITOR_ROLE_REVOKED" : "REVIEWER_ROLE_REVOKED",
+        title: `${label}-Rolle entzogen`,
+        message: `Dir wurde die ${label}-Rolle entzogen. Begründung: ${reason}`,
+        link: "/profile",
+      }, tx)
+    }
+    return result
+  })
 
   return {
     id: updated.id,
@@ -74,7 +65,7 @@ export default defineEventHandler(async (event) => {
 
 defineRouteMeta({
   openAPI: {
-    description: "Update a user's role and reviewer status. Admins are never reviewers.",
+    description: "Update a user's role and reviewer status. Admin accounts cannot be changed and users cannot be promoted to admin.",
     tags: ["User"],
     parameters: [
       {
@@ -92,9 +83,9 @@ defineRouteMeta({
           schema: {
             type: "object",
             properties: {
-              role: { type: "string", enum: ["USER", "EDITOR", "ADMIN"] },
-              isReviewer: { type: "boolean", description: "Whether the user is a reviewer. Defaults to the current status, always false for admins." },
-              reason: { type: "string", description: "Required when the editor or reviewer role is taken away. Sent to the user as a notification." },
+              role: { type: "string", enum: ["USER", "EDITOR"] },
+              isReviewer: { type: "boolean", description: "Whether the user is a reviewer. Defaults to the current status." },
+              reason: { type: "string", description: "Max. 2000 characters. Required when the editor or reviewer role is taken away. Sent to the user as a notification." },
             },
             required: ["role"],
           },
@@ -103,7 +94,8 @@ defineRouteMeta({
     },
     responses: {
       200: { description: "Role updated" },
-      400: { description: "Invalid input, missing reason for editor/reviewer revocation or last admin demotion forbidden" },
+      400: { description: "Invalid input, missing or too long reason for editor/reviewer revocation, or admin demotion forbidden" },
+      403: { description: "Admin promotion forbidden" },
       401: { description: "Unauthorized" },
       404: { description: "User not found" },
     },

@@ -50,6 +50,17 @@ describe("Api Route POST /api/users/{id}/ban", () => {
       })
     })
 
+    it("prevents banning admin accounts", async () => {
+      prisma.user.findUnique = vi.fn().mockResolvedValue({
+        ...data,
+        role: "ADMIN",
+      })
+      prisma.user.update = vi.fn()
+
+      await expect(endpoint(u.getEvent(context))).rejects.toThrow("Cannot ban an admin user")
+      expect(prisma.user.update).not.toHaveBeenCalled()
+    })
+
     it("returns 404 if user does not exist", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue(null)
 

@@ -35,10 +35,12 @@ const statusLabels: Record<EditorApplicationStatus, string> = {
   REJECTED: "Abgelehnt",
 }
 
-const deciding = ref<string | null>(null)
+// IDs of applications with a running request, so that several applications can be decided at the same time
+const deciding = ref(new Set<string>())
 
 async function decide(application: EditorApplicationWithUser, decision: "APPROVED" | "REJECTED") {
-  deciding.value = application.id
+  if (deciding.value.has(application.id)) return
+  deciding.value.add(application.id)
   try {
     await $fetch(`/api/editor-applications/${application.id}`, {
       method: "PUT",
@@ -52,14 +54,23 @@ async function decide(application: EditorApplicationWithUser, decision: "APPROVE
       variant: "success",
     })
     await refresh()
-  } catch {
-    toast({
-      title: "Fehler",
-      description: "Die Bewerbung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
-      variant: "destructive",
-    })
+  } catch (error) {
+    if ((error as { statusCode?: number })?.statusCode === 409) {
+      // Another admin was faster: show the current state instead of asking to retry
+      toast({
+        title: "Bereits bearbeitet",
+        description: "Diese Bewerbung wurde bereits bearbeitet.",
+      })
+      await refresh()
+    } else {
+      toast({
+        title: "Fehler",
+        description: "Die Bewerbung konnte nicht aktualisiert werden. Bitte versuche es erneut.",
+        variant: "destructive",
+      })
+    }
   } finally {
-    deciding.value = null
+    deciding.value.delete(application.id)
   }
 }
 
@@ -137,13 +148,13 @@ function formatDate(date: string | Date) {
             >
               <Button
                 variant="outline"
-                :disabled="deciding === application.id"
+                :disabled="deciding.has(application.id)"
                 @click="decide(application, 'REJECTED')"
               >
                 Ablehnen
               </Button>
               <Button
-                :disabled="deciding === application.id"
+                :disabled="deciding.has(application.id)"
                 @click="decide(application, 'APPROVED')"
               >
                 Annehmen

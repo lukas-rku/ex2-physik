@@ -1,4 +1,8 @@
 <script lang="ts" setup>
+definePageMeta({
+  layout: "wide",
+})
+
 const { data: experiment } = useFetch<ExperimentDetail>(`/api/experiments/${getSlug()}`)
 
 if (!experiment) {
