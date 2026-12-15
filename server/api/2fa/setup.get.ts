@@ -2,13 +2,11 @@ import QRCode from "qrcode"
 import prisma from "../../lib/prisma"
 import { getUserOrThrowError } from "~~/server/utils/auth"
 import { buildOtpauthUrl, generateSecret, pendingTwofaSetup, requireTwofaVerification } from "~~/server/utils/twofa"
+import { ensure2faEnabledGlobally } from "~~/server/utils/twoFaHandler"
 
 export default defineEventHandler(async (event) => {
+  ensure2faEnabledGlobally()
   const runtime = useRuntimeConfig()
-  const enabledGlobally = (process.env.TWOFA_ENABLED ?? "true").toLowerCase() !== "false"
-  if (!enabledGlobally) {
-    throw createError({ statusCode: 404, statusMessage: "Not found" })
-  }
   const user = await getUserOrThrowError(event)
   setResponseHeader(event, "Cache-Control", "no-store")
   const pending = await pendingTwofaSetup(event)

@@ -54,7 +54,6 @@ async function generate() {
 
 describe("Unconfirmed regenerated recovery codes", () => {
   beforeEach(() => {
-    vi.stubEnv("TWOFA_ENABLED", "true")
     record.twoFactorRecoveryCodes = []
     prisma.user.findUnique = vi.fn().mockResolvedValue(record)
     prisma.user.updateMany = vi.fn().mockImplementation(({ data }) => {

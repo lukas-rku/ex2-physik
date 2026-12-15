@@ -1,9 +1,9 @@
-import { describe, expectTypeOf, vi, beforeEach } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { statusDisabled, statusEnabled, userWith2faEnabled, userWith2faDisabled } from "./data"
 import { setupH3Mocks, mockParseCookies, setupAuthMocks, setupTwofaMocks, mockGetUser } from "./setup"
 import { users } from "~~/tests/helpers/auth"
-import type { EndpointResult } from "~~/tests/helpers/utils"
 import * as u from "~~/tests/helpers/utils"
+import { isTwofaGloballyEnabled } from "~~/server/utils/twofa"
 
 import endpoint from "~~/server/api/2fa/status.get"
 
@@ -14,6 +14,17 @@ setupTwofaMocks()
 describe("Api Route GET /api/2fa/status", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it("does not ask for setup or verification when 2FA is bypassed", async () => {
+    vi.mocked(isTwofaGloballyEnabled).mockReturnValueOnce(false)
+    expect(await endpoint(u.getEvent({ user: users.user }))).toEqual({
+      enabled: false,
+      required: false,
+      setupRequired: false,
+      bypassed: true,
+    })
+    expect(mockGetUser).not.toHaveBeenCalled()
   })
 
   describe("when 2FA is disabled for user", () => {
@@ -32,7 +43,6 @@ describe("Api Route GET /api/2fa/status", () => {
 
     // tests
     {
-      expectTypeOf<EndpointResult<typeof endpoint>>().toEqualTypeOf<typeof expected>()
       u.testSuccess(context)
     }
   })

@@ -2,11 +2,12 @@ import { parseCookies } from "h3"
 import prisma from "../../lib/prisma"
 import { getUser } from "~~/server/utils/auth"
 import { verifyTwofaCookie, isTwofaGloballyEnabled } from "~~/server/utils/twofa"
+import type { TwofaStatus } from "~~/shared/types/TwofaStatus.type"
 
-export default defineEventHandler(async (event) => {
+export default defineEventHandler(async (event): Promise<TwofaStatus> => {
   const enabledGlobally = isTwofaGloballyEnabled()
   if (!enabledGlobally) {
-    return { enabled: false, required: false, setupRequired: false }
+    return { enabled: false, required: false, setupRequired: false, bypassed: true }
   }
   const user = await getUser(event)
   if (!user) {
@@ -38,6 +39,7 @@ defineRouteMeta({
               properties: {
                 enabled: { type: "boolean", example: true },
                 required: { type: "boolean", example: false },
+                bypassed: { type: "boolean", description: "Only present when 2FA is skipped in development." },
               },
             },
           },

@@ -53,7 +53,7 @@ function numberOfOwnExperiments(): string {
     : `${numberOfOwnExperiments} Experimente`
 }
 
-const twofaStatus = ref<{ enabled: boolean }>({ enabled: false })
+const twofaStatus = ref<{ enabled: boolean, bypassed?: boolean }>({ enabled: false })
 const twofaLoading = ref(false)
 const twofaCode = ref("")
 const pendingRecovery = ref<{ batchId: string, recoveryCodes: string[] } | null>(null)
@@ -329,7 +329,11 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
           <span>🔒</span>
           <span>Zwei-Faktor-Authentifizierung</span>
           <span
-            v-if="twofaStatus.enabled"
+            v-if="twofaStatus.bypassed"
+            class="text-muted-foreground text-sm"
+          >im Entwicklungsmodus übersprungen</span>
+          <span
+            v-else-if="twofaStatus.enabled"
             class="text-green-600 text-xl"
           >aktiviert</span>
           <span
@@ -340,7 +344,7 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
 
         <!-- 2FA Disabled -->
         <div
-          v-if="!twofaStatus.enabled"
+          v-if="!twofaStatus.bypassed && !twofaStatus.enabled"
           class="space-y-4"
         >
           <div class="text-sm">
@@ -353,7 +357,7 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
 
         <!-- 2FA Enabled -->
         <div
-          v-else
+          v-else-if="twofaStatus.enabled"
           class="space-y-4"
         >
           <div class="grid gap-2 max-w-xs">

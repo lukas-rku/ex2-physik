@@ -1,3 +1,5 @@
+import type { TwofaStatus } from "~~/shared/types/TwofaStatus.type"
+
 // Public pages render with guest permissions while 2FA is pending. The API checks experiment visibility.
 const publicPages = new Set(["index", "experiments", "experiments-slug", "legal-slug", "login", "register", "reset-password"])
 
@@ -7,13 +9,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const fetch = useRequestFetch()
   const onTwofaPage = to.path === "/2fa/setup" || to.path === "/2fa/challenge"
   if (!onTwofaPage) {
-    // The session endpoint returns null until 2FA is complete.
+    // The session endpoint returns null until any required 2FA is complete.
     const session = await fetch("/api/auth/get-session", { cache: "no-store" })
     if (!session) return navigateTo(loginRoute(to.fullPath), { replace: true })
     return
   }
 
-  const status = await fetch("/api/2fa/status", { cache: "no-store" })
+  const status = await fetch<TwofaStatus>("/api/2fa/status", { cache: "no-store" })
+  if (status.bypassed) return navigateTo("/profile", { replace: true })
   // The setup API, not the URL, checks the session's authorization to replace 2FA.
   if (to.path === "/2fa/setup" && to.query.replace === "1" && status.enabled && !status.required) return
 

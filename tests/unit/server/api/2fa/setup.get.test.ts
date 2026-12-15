@@ -27,7 +27,6 @@ vi.stubGlobal("useRuntimeConfig", vi.fn().mockReturnValue({
 describe("Api Route GET /api/2fa/setup", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.stubEnv("TWOFA_ENABLED", "true")
     prisma.user.updateMany = vi.fn().mockResolvedValue({ count: 1 })
     mockGetUserOrThrowError.mockResolvedValue(users.user)
   })

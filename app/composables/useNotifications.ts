@@ -1,7 +1,11 @@
 import { useToast } from "~/components/ui/toast"
 
+export function useNotificationUnreadCount() {
+  return useState<number>("notification-unread-count", () => 0)
+}
+
 export function useNotifications() {
-  const unreadCount = useState<number>("notification-unread-count", () => 0)
+  const unreadCount = useNotificationUnreadCount()
   const { toast } = useToast()
 
   const { data: countData, refresh: refreshCount } = useFetch("/api/notifications/unread-count", {

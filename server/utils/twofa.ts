@@ -71,7 +71,8 @@ export function verifyRecoveryCode(code: string, stored: string): boolean {
 }
 
 export function isTwofaGloballyEnabled(): boolean {
-  return (process.env.TWOFA_ENABLED ?? "true").toLowerCase() !== "false"
+  // Nitro sets import.meta.dev at build time; runtime environment variables cannot bypass production 2FA.
+  return import.meta.dev !== true || process.env.DEV_REQUIRE_2FA === "true"
 }
 
 function sessionSigningKey(event: H3Event) {

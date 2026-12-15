@@ -50,6 +50,22 @@ Start the development server on `http://localhost:3000`:
 npm run dev
 ```
 
+### Two-factor authentication in development
+
+`npm run dev` skips 2FA setup and verification by default. You still need to sign in, and account roles and permissions are unchanged. The bypass does not issue a 2FA verification cookie or change the account's 2FA settings.
+
+New environment files copied from `.env.example` include a commented 2FA option. On `npm run dev`, the [predev script](./scripts/ensure-dev-2fa-option.mjs) also adds it to existing `.env.development` files if the option is missing, without changing an existing value.
+
+To test the real setup, login challenge, or recovery-code flow, uncomment this line in `.env.development` and restart the dev server:
+
+```dotenv
+DEV_REQUIRE_2FA=true
+```
+
+Use a local test account. To return to the default development behavior, comment the line out again or set it to `false`, then restart. Production builds always require 2FA; neither this flag nor the old `TWOFA_ENABLED` variable can turn it off.
+
+The policy lives in [the server's 2FA utility](./server/utils/twofa.ts). [Session validation](./server/utils/auth.ts) applies it to protected requests, the [2FA status endpoint](./server/api/2fa/status.get.ts) tells the UI whether to prompt, and the [2FA API guard](./server/utils/twoFaHandler.ts) disables setup and other 2FA operations while the bypass is active.
+
 ## Production
 
 Build the application locally for production:

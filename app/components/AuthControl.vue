@@ -9,7 +9,7 @@ const canReviewExperiments = await allows(experimentAbilities.review)
 const { data: notificationData, refresh: refreshNotifications } = await useFetch("/api/notifications/check", {
   server: false,
 })
-const unreadInboxCount = computed(() => notificationData.value?.unreadCount ?? 0)
+const unreadInboxCount = useNotificationUnreadCount()
 const pendingReviewCount = computed(() => notificationData.value?.moderatorNotifications ?? 0)
 
 async function signOut() {
