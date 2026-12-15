@@ -25,8 +25,8 @@ export default defineEventHandler(async (event) => {
     })
   } else {
     const result = await prisma.user.updateMany({
-      where: { id: user.id, twoFactorEnabled: false, twoFactorSecret: secret },
-      data: { twoFactorEnabled: true, twoFactorRecoveryCodes: hashed },
+      where: { id: user.id, twoFactorEnabled: false, twoFactorSecret: null },
+      data: { twoFactorEnabled: true, twoFactorSecret: secret, twoFactorRecoveryCodes: hashed },
     })
     if (!result.count) throw createError({ statusCode: 409, statusMessage: "Setup changed" })
   }

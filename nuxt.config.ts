@@ -50,8 +50,6 @@ export default defineNuxtConfig({
 
   nitro: {
     experimental: {
-      // Nitro 2.11's default resolver tries to bundle Prisma's .prisma/client import on Windows.
-      legacyExternals: process.platform === "win32",
       openAPI: true,
       tasks: true,
     },
@@ -80,6 +78,10 @@ export default defineNuxtConfig({
 
   hooks: {
     "nitro:config": (config) => {
+      // Nitro 2.11 needs the legacy resolver for Prisma builds, but not for Windows dev imports.
+      if (process.platform === "win32" && !config.dev) {
+        config.experimental = { ...config.experimental, legacyExternals: true }
+      }
       // Register Vue directly with Nitro to compile server-side email templates.
       config.rollupConfig = {
         ...config.rollupConfig,

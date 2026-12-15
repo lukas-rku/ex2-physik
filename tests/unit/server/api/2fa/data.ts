@@ -21,16 +21,6 @@ export const userWith2faDisabled = {
 }
 
 /**
- * Mock user with 2FA secret but not yet enabled (setup in progress)
- */
-export const userWith2faSetupInProgress = {
-  ...users.user,
-  twoFactorEnabled: false,
-  twoFactorSecret: "JBSWY3DPEHPK3PXP",
-  twoFactorRecoveryCodes: [],
-}
-
-/**
  * Mock 2FA status responses
  */
 export const statusEnabled = { enabled: true, required: true, setupRequired: false }

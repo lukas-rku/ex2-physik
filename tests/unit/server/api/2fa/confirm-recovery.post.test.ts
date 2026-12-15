@@ -41,7 +41,7 @@ describe("Confirming saved 2FA recovery codes", () => {
     expect(prisma.user.updateMany).not.toHaveBeenCalled()
   })
 
-  it("rejects stale setup data if the pending secret changed", async () => {
+  it("rejects stale setup data if another session already enrolled", async () => {
     vi.mocked(prisma.user.updateMany).mockResolvedValue({ count: 0 })
     await expect(endpoint(event)).rejects.toMatchObject({ statusCode: 409 })
     expect(confirmSession).not.toHaveBeenCalled()
@@ -50,8 +50,8 @@ describe("Confirming saved 2FA recovery codes", () => {
   it("stores hashed codes, verifies the current session and clears temporary setup data", async () => {
     await expect(endpoint(event)).resolves.toEqual({ confirmed: true })
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: users.user.id, twoFactorEnabled: false, twoFactorSecret: pending.data.secret },
-      data: { twoFactorEnabled: true, twoFactorRecoveryCodes: [expect.any(String)] },
+      where: { id: users.user.id, twoFactorEnabled: false, twoFactorSecret: null },
+      data: { twoFactorEnabled: true, twoFactorSecret: pending.data.secret, twoFactorRecoveryCodes: [expect.any(String)] },
     })
     const [update] = vi.mocked(prisma.user.updateMany).mock.calls[0]!
     const hashes = update?.data.twoFactorRecoveryCodes as string[]

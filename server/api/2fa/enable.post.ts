@@ -16,8 +16,7 @@ export default defineEventHandler(async (event) => {
   })
 
   const pending = await pendingTwofaSetup(event)
-  const previousSecret = pending.data.previousSecret
-  const secret = previousSecret ? pending.data.secret : record?.twoFactorSecret
+  const { previousSecret, secret } = pending.data
   if (previousSecret) {
     requireTwofaVerification(event, user.id)
     if (!record?.twoFactorEnabled || record.twoFactorSecret !== previousSecret) {

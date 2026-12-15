@@ -27,6 +27,7 @@ vi.stubGlobal("useRuntimeConfig", vi.fn().mockReturnValue({
 describe("Api Route GET /api/2fa/setup", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    prisma.user.findUnique = vi.fn().mockResolvedValue(userWith2faDisabled)
     prisma.user.updateMany = vi.fn().mockResolvedValue({ count: 1 })
     mockGetUserOrThrowError.mockResolvedValue(users.user)
   })
@@ -38,12 +39,31 @@ describe("Api Route GET /api/2fa/setup", () => {
       vi.mocked(pendingTwofaSetup).mockResolvedValueOnce({
         ...pending, data: { secret: "pending-secret", recoveryCodes },
       })
-      prisma.user.findUnique = vi.fn().mockResolvedValue({ twoFactorEnabled: false, twoFactorSecret: "pending-secret" })
       expect(await endpoint(u.getEvent({ user: users.user }))).toEqual({ recoveryCodes })
       expect(prisma.user.updateMany).not.toHaveBeenCalled()
     })
 
-    it("should return setup data", async () => {
+    it("reuses the pending QR secret on reload", async () => {
+      const event = u.getEvent({ user: users.user })
+      const pending = await pendingTwofaSetup(event)
+      vi.mocked(pendingTwofaSetup).mockResolvedValueOnce({
+        ...pending, data: { secret: "pending-secret", recoveryCodes: [] },
+      })
+      expect(await endpoint(event)).toMatchObject({ secret: "pending-secret" })
+      expect(pending.update).not.toHaveBeenCalled()
+      expect(prisma.user.updateMany).not.toHaveBeenCalled()
+    })
+
+    it("cleans up an unfinished enrollment from older versions only while disabled", async () => {
+      prisma.user.findUnique = vi.fn().mockResolvedValue({ ...userWith2faDisabled, twoFactorSecret: "old" })
+      await endpoint(u.getEvent({ user: users.user }))
+      expect(prisma.user.updateMany).toHaveBeenCalledWith({
+        where: { id: users.user.id, twoFactorEnabled: false, twoFactorSecret: "old" },
+        data: { twoFactorSecret: null },
+      })
+    })
+
+    it("stores a new secret only in the pending session", async () => {
       const context = u.getTestContext({
         data: userWith2faDisabled,
         expected: undefined,
@@ -59,6 +79,9 @@ describe("Api Route GET /api/2fa/setup", () => {
         qrDataUrl: "data:image/png;base64,mockqrcode",
       })
       expect(response.otpauthUrl).toContain("otpauth://totp/")
+      const pending = await pendingTwofaSetup(u.getEvent(context))
+      expect(pending.update).toHaveBeenCalledWith({ secret: response.secret, recoveryCodes: [] })
+      expect(prisma.user.updateMany).not.toHaveBeenCalled()
     })
   })
 

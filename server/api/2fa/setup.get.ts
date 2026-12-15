@@ -10,31 +10,30 @@ export default defineEventHandler(async (event) => {
   const user = await getUserOrThrowError(event)
   setResponseHeader(event, "Cache-Control", "no-store")
   const pending = await pendingTwofaSetup(event)
-  const previousSecret = pending.data.previousSecret
-  let secret: string
+  const { previousSecret, recoveryCodes } = pending.data
+  const record = await prisma.user.findUnique({
+    where: { id: user.id },
+    select: { twoFactorSecret: true, twoFactorEnabled: true },
+  })
+  if (!record) throw createError({ statusCode: 404, statusMessage: "User not found" })
   if (previousSecret) {
     requireTwofaVerification(event, user.id)
-    const record = await prisma.user.findUnique({ where: { id: user.id }, select: { twoFactorSecret: true, twoFactorEnabled: true } })
-    if (!record?.twoFactorEnabled || record.twoFactorSecret !== previousSecret || !pending.data.secret) {
+    if (!record.twoFactorEnabled || record.twoFactorSecret !== previousSecret || !pending.data.secret) {
       throw createError({ statusCode: 409, statusMessage: "Setup changed" })
     }
-    if (pending.data.recoveryCodes?.length) return { recoveryCodes: pending.data.recoveryCodes }
-    secret = pending.data.secret
-  } else {
-    if (pending.data.recoveryCodes?.length) {
-      const record = await prisma.user.findUnique({ where: { id: user.id }, select: { twoFactorSecret: true, twoFactorEnabled: true } })
-      if (!record?.twoFactorEnabled && record?.twoFactorSecret === pending.data.secret) {
-        return { recoveryCodes: pending.data.recoveryCodes }
-      }
-      await pending.clear()
-    }
-    secret = await generateSecret()
-    const updated = await prisma.user.updateMany({
-      where: { id: user.id, twoFactorEnabled: false },
-      data: { twoFactorSecret: secret },
+  } else if (record.twoFactorEnabled) {
+    throw createError({ statusCode: 409, statusMessage: "2FA already enabled" })
+  } else if (record.twoFactorSecret) {
+    // Older versions persisted unfinished enrollments. Never clear an active factor.
+    await prisma.user.updateMany({
+      where: { id: user.id, twoFactorEnabled: false, twoFactorSecret: record.twoFactorSecret },
+      data: { twoFactorSecret: null },
     })
-    if (!updated.count) throw createError({ statusCode: 409, statusMessage: "2FA already enabled" })
   }
+  if (pending.data.secret && recoveryCodes?.length) return { recoveryCodes }
+  // Keep the QR code stable on reload and discard it with the session on sign-out.
+  const secret = pending.data.secret || await generateSecret()
+  if (!pending.data.secret) await pending.update({ secret, recoveryCodes: [] })
   const otpauthUrl = buildOtpauthUrl({ secret, accountName: user.email, issuer: runtime.public.appName })
   const qrDataUrl = await QRCode.toDataURL(otpauthUrl)
 

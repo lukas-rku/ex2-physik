@@ -8,6 +8,10 @@ Die Unit-Tests prüfen:
 - Die Admin-Tests prüfen erlaubte und verbotene Rollen sowie ein fehlendes Zielkonto.
 
 Die Einrichtung zeigt einen QR-Code und den Schlüssel für die manuelle TOTP-Eingabe.
+Bei der Ersteinrichtung bleiben Schlüssel und Codes bis zur Speicherbestätigung
+in der verschlüsselten Sitzung. Ein Reload erhält den QR-Code bzw. die Codes.
+Ein Abbruch meldet ab und verwirft die Einrichtung, ohne 2FA zu aktivieren.
+Nach Registrierung führt der Abbruch zur Registrierung, sonst zum Login.
 Wiederherstellungscodes werden erst nach dem Einblenden angezeigt.
 Beim App-Wechsel wird ein aktueller App-Code oder ein unbenutzter
 Wiederherstellungscode verlangt. Das bisherige Geheimnis und die übrigen Codes
