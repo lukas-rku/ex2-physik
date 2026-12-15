@@ -3,11 +3,11 @@ import type { H3Event } from "h3"
 import { generateTOTP, verifyTOTP, getTOTPAuthUri } from "@epic-web/totp"
 import jwt from "jsonwebtoken"
 import bcrypt from "bcrypt"
+import { getTwofaCookieSecret } from "../security/twofa-cookie-secret"
 
 const DEFAULT_STEP = Number(process.env.TWOFA_STEP ?? 30)
 const DEFAULT_DIGITS = Number(process.env.TWOFA_DIGITS ?? 6)
 const ISSUER = process.env.TWOFA_ISSUER ?? (process.env.NUXT_PUBLIC_APP_NAME ?? "App")
-const COOKIE_SECRET = process.env.TWOFA_COOKIE_SECRET ?? "8b9c8a4e69f31908bb29fd3d27cb1e9a1d3b48b47d26d8a28a4cdbb5c0b804c8"
 
 export async function generateSecret(): Promise<string> {
   const { secret } = await generateTOTP({ period: DEFAULT_STEP, digits: DEFAULT_DIGITS })
@@ -78,7 +78,7 @@ export function isTwofaGloballyEnabled(): boolean {
 function sessionSigningKey(event: H3Event) {
   const token = event.context.twofaSessionToken
   if (!token) throw createError({ statusCode: 401, statusMessage: "Session required" })
-  return crypto.createHmac("sha256", COOKIE_SECRET).update(token).digest()
+  return crypto.createHmac("sha256", getTwofaCookieSecret()).update(token).digest()
 }
 
 export function pendingTwofaSetup(event: H3Event) {

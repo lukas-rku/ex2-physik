@@ -18,6 +18,28 @@ Create a `.env`, `.env.test` and `.env.development` file in the root directory o
 
 In the `.env` file change `localhost` in the `DATABASE_URL` to `db` for the docker container to work correctly.
 
+### 2FA cookie signing key
+
+Production servers (including Docker and `npm run preview`) need a private
+`TWOFA_COOKIE_SECRET` at **runtime**, not at build time. Generate a separate key
+for each environment:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Set the output as `TWOFA_COOKIE_SECRET` in your deployment's secret store or
+local Docker Compose `.env`. For `npm run preview`, set it in the shell or
+`.env.development`. Never commit it. All replicas of one deployment must use
+the same key. Startup rejects missing keys, keys shorter than 32 characters,
+single-character repetitions and the old public example. Replace that example
+before upgrading. Rotating the key requires users to verify again and invalidates
+pending 2FA setup and recovery-code displays, not enrolled authenticators.
+
+`npm run dev` (including Playwright's dev server) uses a temporary random key
+if no valid key is configured. Restarting that server then invalidates its 2FA
+cookies. Vitest generates its own key for each run.
+
 ### Database
 
 Before running the application, you need to create the database. The migrations are run automatically on the server start.
