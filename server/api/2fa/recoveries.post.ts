@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const pending = await pendingRegeneratedRecoveries(event)
   const batchId = randomUUID()
   const recoveryCodes = generateRecoveryCodes(10)
-  const hashes = recoveryCodes.map(hashRecoveryCode)
+  const hashes = await Promise.all(recoveryCodes.map(hashRecoveryCode))
   // A concurrent replacement must not accept recovery codes generated using the old factor.
   const result = await prisma.user.updateMany({
     where: { id: user.id, twoFactorEnabled: true, twoFactorSecret: record.twoFactorSecret },

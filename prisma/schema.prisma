@@ -31,6 +31,7 @@ model User {
   twoFactorEnabled       Boolean     @default(false)
   twoFactorSecret        String?
   twoFactorRecoveryCodes String[]    @default([])
+  twofaWindow            TwofaWindow?
 
   banned      Boolean?
   banReason   String?
@@ -43,6 +44,13 @@ model User {
   @@unique([email])
   @@unique([name])
   @@map("user")
+}
+
+model TwofaWindow {
+  userId   String   @id
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resetAt  DateTime @db.Timestamptz(3)
+  attempts Int
 }
 
 enum UserRole {

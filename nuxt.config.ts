@@ -30,7 +30,7 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    logLevel: "debug",
+    logLevel: "info",
     fileMount: "./public",
     trustedOrigins: "http://localhost:3000",
     public: {

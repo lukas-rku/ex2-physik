@@ -42,6 +42,19 @@ onMounted(() => {
   void loadSetup()
 })
 
+function handleSetupError(cause: unknown, fallback: string) {
+  if (cause && typeof cause === "object" && "statusCode" in cause && cause.statusCode === 409) {
+    qr.value = secret.value = code.value = ""
+    codes.value = []
+    saved.value = revealed.value = false
+    error.value = replacement.value
+      ? "Die Einrichtung ist abgelaufen. Starte den App-Wechsel im Profil erneut."
+      : "Die Einrichtung ist abgelaufen. Bitte starte erneut und scanne den neuen QR-Code."
+    return
+  }
+  error.value = twofaErrorMessage(cause, fallback)
+}
+
 async function confirmCode() {
   if (busy.value || !/^\d{6}$/.test(code.value)) return
   busy.value = true
@@ -52,8 +65,8 @@ async function confirmCode() {
     qr.value = ""
     secret.value = ""
     code.value = ""
-  } catch {
-    error.value = "Bestätigung fehlgeschlagen. Prüfe den aktuellen Code deiner App und versuche es erneut."
+  } catch (cause) {
+    handleSetupError(cause, "Bestätigung fehlgeschlagen. Prüfe den aktuellen Code deiner App und versuche es erneut.")
   } finally {
     busy.value = false
   }
@@ -66,8 +79,8 @@ async function finishSetup() {
   try {
     await $fetch("/api/2fa/confirm-recovery", { method: "POST", body: { saved: true } })
     await navigateTo(getRedirectTarget(), { external: true, replace: true })
-  } catch {
-    error.value = "Bestätigung fehlgeschlagen. Bitte versuche es erneut."
+  } catch (cause) {
+    handleSetupError(cause, "Bestätigung fehlgeschlagen. Bitte versuche es erneut.")
   } finally {
     busy.value = false
   }
@@ -219,7 +232,7 @@ onBeforeRouteLeave(() => cancelled.value || !codes.value.length || saved.value)
         {{ error }}
       </p>
       <Button
-        v-if="error && !qr && !codes.length"
+        v-if="error && !qr && !codes.length && !replacement"
         @click="loadSetup"
       >
         Erneut versuchen

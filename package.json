@@ -17,7 +17,8 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "prisma generate && vitest run ./tests/unit",
     "test:unit:coverage": "prisma generate && vitest run --coverage ./tests/unit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:2fa": "prisma generate && node scripts/test-2fa.mjs"
   },
   "dependencies": {
     "@epic-web/totp": "^4.0.1",

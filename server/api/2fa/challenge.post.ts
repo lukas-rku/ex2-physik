@@ -6,7 +6,7 @@ export default defineEventHandler(async (event) => {
 
   const { ok, user, record } = await verifyTwofaInput(event)
 
-  if (!record?.twoFactorEnabled) return { verified: true }
+  if (!record.twoFactorEnabled) throw createError({ statusCode: 409, statusMessage: "2FA setup required" })
   if (!ok) throw createError({ statusCode: 400, statusMessage: "Invalid code" })
   confirmTwofaSession(event, user.id)
   return { verified: true }

@@ -107,7 +107,7 @@ async function regenerateRecoveryCodes() {
       variant: "success",
     })
   } catch (e: unknown) {
-    toast({ title: "2FA Error", description: getErrorMessage(e), variant: "destructive" })
+    toast({ title: "Neue Codes nicht erstellt", description: twofaErrorMessage(e, "Prüfe deinen Code und versuche es erneut."), variant: "destructive" })
   } finally {
     twofaLoading.value = false
   }
@@ -143,10 +143,10 @@ async function replaceTwofa() {
     await $fetch("/api/2fa/replace", { method: "POST", body: { code: twofaReplacementCode.value } })
     twofaReplacementCode.value = ""
     await navigateTo({ path: "/2fa/setup", query: { replace: "1" } })
-  } catch {
+  } catch (e) {
     toast({
       title: "Neue 2FA-Einrichtung nicht gestartet",
-      description: "Prüfe den Code deiner App oder verwende einen gültigen Wiederherstellungscode.",
+      description: twofaErrorMessage(e, "Prüfe den Code deiner App oder verwende einen gültigen Wiederherstellungscode."),
       variant: "destructive",
     })
   } finally {
@@ -164,18 +164,6 @@ function downloadRecoveryCodes() {
   a.download = "2fa-recovery-codes-" + process.env.APP_IMAGE + ".txt"
   a.click()
   URL.revokeObjectURL(url)
-}
-
-function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
-  if (typeof e !== "object" || e === null) return fallback
-
-  const err = e as { message?: string, statusMessage?: string, data?: { message?: string, statusMessage?: string } }
-
-  return err.data?.statusMessage
-    ?? err.statusMessage
-    ?? err.data?.message
-    ?? err.message
-    ?? fallback
 }
 </script>
 

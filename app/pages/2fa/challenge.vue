@@ -11,6 +11,11 @@ const { client } = useAuth()
 const loading = ref(false)
 const cancelling = ref(false)
 const twoFactorAuthCode = ref("")
+const ready = ref(false)
+const verificationError = ref("")
+onMounted(() => {
+  ready.value = true
+})
 
 async function cancelLogin() {
   if (loading.value || cancelling.value) return
@@ -36,11 +41,12 @@ async function cancelLogin() {
 async function submitChallenge() {
   if (loading.value || cancelling.value || !twoFactorAuthCode.value.trim()) return
   loading.value = true
+  verificationError.value = ""
 
   try {
     const input = twoFactorAuthCode.value.trim().toUpperCase()
     const isTotp = /^\d{6}$/.test(input)
-    const isRecovery = /^[A-Z0-9]{5}-[A-Z0-9]{5}$/.test(input)
+    const isRecovery = /^[A-F0-9]{5}-[A-F0-9]{5}$/.test(input)
 
     if (!isTotp && !isRecovery) {
       toast({
@@ -67,12 +73,7 @@ async function submitChallenge() {
       })
     }
   } catch (e) {
-    console.error(e)
-    toast({
-      title: "Überprüfung fehlgeschlagen",
-      description: "Bitte versuche es erneut.",
-      variant: "destructive",
-    })
+    verificationError.value = twofaErrorMessage(e, "Überprüfung fehlgeschlagen. Bitte versuche es erneut.")
   } finally {
     loading.value = false
   }
@@ -97,12 +98,19 @@ async function submitChallenge() {
           placeholder="123456 oder ABCDE-12345"
           inputmode="text"
           maxlength="11"
-          :disabled="loading || cancelling"
+          :disabled="!ready || loading || cancelling"
           @keydown.enter.prevent="submitChallenge"
         />
+        <p
+          v-if="verificationError"
+          role="alert"
+          class="text-sm text-destructive"
+        >
+          {{ verificationError }}
+        </p>
 
         <Button
-          :disabled="loading || cancelling"
+          :disabled="!ready || loading || cancelling"
           @click="submitChallenge"
         >
           Bestätigen

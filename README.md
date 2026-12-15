@@ -40,6 +40,16 @@ pending 2FA setup and recovery-code displays, not enrolled authenticators.
 if no valid key is configured. Restarting that server then invalidates its 2FA
 cookies. Vitest generates its own key for each run.
 
+The session-bound 2FA proof lasts at most 12 hours. The sealed setup state and
+the temporary copy of regenerated recovery codes each expire after 15 minutes.
+This does not expire saved recovery codes. Verification, app changes, recovery
+code generation and setup confirmation share a limit of 10 attempts per account
+per 60-second window, including successful requests. PostgreSQL tracks the window
+across sessions and replicas. A blocked request returns HTTP 429 with
+`Retry-After: 60` and does not extend the window.
+
+Run `npm run test:e2e:2fa` for the [mandatory 2FA browser tests](./tests/2fa.md).
+
 ### Database
 
 Before running the application, you need to create the database. The migrations are run automatically on the server start.

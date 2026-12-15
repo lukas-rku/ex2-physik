@@ -1,0 +1,5 @@
+CREATE TABLE "TwofaWindow" (
+    "userId" TEXT PRIMARY KEY REFERENCES "user"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    "resetAt" TIMESTAMPTZ(3) NOT NULL,
+    "attempts" INTEGER NOT NULL
+);

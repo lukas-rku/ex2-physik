@@ -1,7 +1,7 @@
 import prisma from "../../lib/prisma"
 import { getUserOrThrowError } from "~~/server/utils/auth"
 import { pendingTwofaSetup, generateRecoveryCodes, requireTwofaVerification, verifyTotp } from "~~/server/utils/twofa"
-import { ensure2faEnabledGlobally } from "~~/server/utils/twoFaHandler"
+import { ensure2faEnabledGlobally, limitTwofaAttempts } from "~~/server/utils/twoFaHandler"
 
 export default defineEventHandler(async (event) => {
   ensure2faEnabledGlobally()
@@ -10,13 +10,15 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<{ code: string }>(event)
   if (typeof body?.code !== "string" || !body.code) throw createError({ statusCode: 400, statusMessage: "Code required" })
 
+  const pending = await pendingTwofaSetup(event)
+  const { previousSecret, secret } = pending.data
+  if (!secret) throw createError({ statusCode: 409, statusMessage: "Setup expired" })
+
   const record = await prisma.user.findUnique({
     where: { id: user.id },
     select: { twoFactorSecret: true, twoFactorEnabled: true },
   })
 
-  const pending = await pendingTwofaSetup(event)
-  const { previousSecret, secret } = pending.data
   if (previousSecret) {
     requireTwofaVerification(event, user.id)
     if (!record?.twoFactorEnabled || record.twoFactorSecret !== previousSecret) {
@@ -25,13 +27,13 @@ export default defineEventHandler(async (event) => {
   } else if (record?.twoFactorEnabled) {
     throw createError({ statusCode: 400, statusMessage: "2FA already enabled" })
   }
-  if (!secret) throw createError({ statusCode: 400, statusMessage: "2FA not initialized" })
-
+  await limitTwofaAttempts(event, user.id)
   if (!(await verifyTotp(body.code, secret))) {
     throw createError({ statusCode: 400, statusMessage: "Invalid code" })
   }
 
   const recovery = generateRecoveryCodes(10)
+  setResponseHeader(event, "Cache-Control", "no-store")
   await pending.update({ secret, recoveryCodes: recovery })
   return { recoveryCodes: recovery }
 })

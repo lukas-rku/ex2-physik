@@ -1,7 +1,7 @@
 import prisma from "../../lib/prisma"
 import { getUserOrThrowError } from "~~/server/utils/auth"
 import { confirmTwofaSession, hashRecoveryCode, pendingTwofaSetup, requireTwofaVerification } from "~~/server/utils/twofa"
-import { ensure2faEnabledGlobally } from "~~/server/utils/twoFaHandler"
+import { ensure2faEnabledGlobally, limitTwofaAttempts } from "~~/server/utils/twoFaHandler"
 
 export default defineEventHandler(async (event) => {
   ensure2faEnabledGlobally()
@@ -11,9 +11,10 @@ export default defineEventHandler(async (event) => {
   const pending = await pendingTwofaSetup(event)
   const { secret, recoveryCodes, previousSecret } = pending.data
   if (!secret || !recoveryCodes?.length) throw createError({ statusCode: 409, statusMessage: "Setup expired" })
-  const hashed = recoveryCodes.map(hashRecoveryCode)
-  if (previousSecret) {
-    const token = requireTwofaVerification(event, user.id)
+  const token = previousSecret ? requireTwofaVerification(event, user.id) : null
+  await limitTwofaAttempts(event, user.id)
+  const hashed = await Promise.all(recoveryCodes.map(hashRecoveryCode))
+  if (previousSecret && token) {
     // Replace both factors atomically; log out other sessions verified against the old setup.
     await prisma.$transaction(async (tx) => {
       const result = await tx.user.updateMany({

@@ -11,6 +11,7 @@ setupH3Mocks()
 setupTwofaMocks()
 setupTwoFaHandlerMocks()
 setupAuthMocks()
+vi.stubGlobal("setResponseHeader", vi.fn())
 
 describe("Api Route POST /api/2fa/enable", () => {
   beforeEach(async () => {
@@ -35,7 +36,7 @@ describe("Api Route POST /api/2fa/enable", () => {
   it("never falls back to a stale database secret after cancellation", async () => {
     prisma.user.findUnique = vi.fn().mockResolvedValue({ ...userWith2faDisabled, twoFactorSecret: "old" })
     const event = getEvent({ user: users.user, body: { code: "123456" } })
-    await expect(endpoint(event)).rejects.toMatchObject({ statusCode: 400 })
+    await expect(endpoint(event)).rejects.toMatchObject({ statusCode: 409 })
     expect(verifyTotp).not.toHaveBeenCalled()
   })
 

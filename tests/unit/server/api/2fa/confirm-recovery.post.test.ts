@@ -56,7 +56,7 @@ describe("Confirming saved 2FA recovery codes", () => {
     const [update] = vi.mocked(prisma.user.updateMany).mock.calls[0]!
     const hashes = update?.data.twoFactorRecoveryCodes as string[]
     expect(hashes).not.toContain(code)
-    expect(verifyRecoveryCode(code, hashes[0]!)).toBe(true)
+    expect(await verifyRecoveryCode(code, hashes[0]!)).toBe(true)
     expect(confirmSession).toHaveBeenCalledWith(event, users.user.id)
     expect(pending.clear).toHaveBeenCalledOnce()
   })
