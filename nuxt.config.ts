@@ -50,6 +50,8 @@ export default defineNuxtConfig({
 
   nitro: {
     experimental: {
+      // Nitro 2.11's default resolver tries to bundle Prisma's .prisma/client import on Windows.
+      legacyExternals: process.platform === "win32",
       openAPI: true,
       tasks: true,
     },
