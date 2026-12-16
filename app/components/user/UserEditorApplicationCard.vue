@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toTypedSchema } from "@vee-validate/zod"
 import { useForm } from "vee-validate"
-import { applicationTypeLabels, editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
+import { applicationTypeLabels, EDITOR_APPLICATION_MOTIVATION_MAX, editorApplicationSchema } from "~~/shared/schemas/editorApplication.schema"
 import { useToast } from "@/components/ui/toast/use-toast"
 
 const props = withDefaults(defineProps<{
@@ -35,6 +35,7 @@ const { data: application, refresh } = await useFetch<EditorApplication | null>(
 const isPending = computed(() => application.value?.status === "PENDING")
 
 const open = ref(false)
+const showApplication = ref(false)
 const loading = ref(false)
 const serverError = ref("")
 
@@ -90,6 +91,26 @@ function formatDate(date: string | Date) {
       >
         Deine Bewerbung vom {{ formatDate(application.createdAt) }} wird gerade geprüft.
       </p>
+      <div
+        v-if="isPending && application"
+        class="mt-2"
+      >
+        <Button
+          variant="link"
+          size="sm"
+          class="h-auto p-0"
+          :aria-expanded="showApplication"
+          @click="showApplication = !showApplication"
+        >
+          {{ showApplication ? "Bewerbung ausblenden" : "Bewerbung anzeigen" }}
+        </Button>
+        <div
+          v-if="showApplication"
+          class="mt-2 rounded-md border bg-muted/40 p-3 text-start text-sm whitespace-pre-wrap [overflow-wrap:anywhere]"
+        >
+          {{ application.motivation }}
+        </div>
+      </div>
       <p
         v-else-if="application?.status === 'REJECTED'"
         class="mt-4 text-sm text-muted-foreground"
@@ -140,9 +161,13 @@ function formatDate(date: string | Date) {
                   <Textarea
                     v-bind="componentField"
                     :placeholder="`Warum möchtest du ${label} werden?`"
+                    :maxlength="EDITOR_APPLICATION_MOTIVATION_MAX"
                     rows="6"
                   />
                 </FormControl>
+                <p class="text-xs text-muted-foreground text-right">
+                  {{ form.values.motivation?.length ?? 0 }} / {{ EDITOR_APPLICATION_MOTIVATION_MAX }}
+                </p>
                 <FormMessage />
               </FormItem>
             </FormField>

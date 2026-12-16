@@ -81,6 +81,21 @@ function formatDate(date: string | Date) {
 
 <template>
   <div class="container py-10 mx-auto">
+    <Button
+      as-child
+      variant="outline"
+      size="sm"
+      class="mb-6"
+    >
+      <NuxtLink to="/inbox">
+        <Icon
+          name="heroicons:arrow-left"
+          class="w-4 h-4 mr-1.5"
+        />
+        Zurück
+      </NuxtLink>
+    </Button>
+
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
       <h1 class="text-2xl font-semibold">
         Editor-/Reviewer-Bewerbungen

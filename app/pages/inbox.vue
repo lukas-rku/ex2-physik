@@ -194,16 +194,16 @@ const handleLinkClick = async (notif: Notification) => {
             />
           </div>
 
-          <div class="flex-1 space-y-1">
+          <div class="min-w-0 flex-1 space-y-1">
             <div class="flex items-start justify-between gap-2">
-              <div class="space-y-1">
-                <h3 :class="['text-sm leading-none', !notif.isRead ? 'font-bold' : 'font-medium text-foreground/70']">
+              <div class="min-w-0 flex-1 space-y-1">
+                <h3 :class="['text-sm leading-none [overflow-wrap:anywhere]', !notif.isRead ? 'font-bold' : 'font-medium text-foreground/70']">
                   {{ notif.title }}
                 </h3>
                 <p
                   :ref="el => setMessageElement(notif.id, el)"
                   :class="[
-                    'text-sm text-muted-foreground leading-relaxed break-words',
+                    'text-sm text-muted-foreground leading-relaxed [overflow-wrap:anywhere]',
                     expanded.has(notif.id) ? 'whitespace-pre-wrap' : 'line-clamp-2',
                   ]"
                 >
@@ -218,7 +218,7 @@ const handleLinkClick = async (notif: Notification) => {
                   {{ expanded.has(notif.id) ? "Weniger anzeigen" : "Mehr anzeigen" }}
                 </button>
               </div>
-              <time class="text-[10px] font-bold uppercase tracking-wider text-muted-foreground pt-0.5">
+              <time class="shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground pt-0.5">
                 {{ formatDate(notif.createdAt) }}
               </time>
             </div>
