@@ -13,6 +13,7 @@ describe("Api Route /api/experiments/submit/[id].post", () => {
 
   const data = {
     ...detailDb,
+    updatedAt: new Date(),
     sections: [],
     attributes: [],
   }
@@ -28,6 +29,7 @@ describe("Api Route /api/experiments/submit/[id].post", () => {
 
   // mocks
   u.mockPrismaForIdPut({ data: data, expected: data }, "experiment")
+  prisma.experiment.updateMany = vi.fn().mockResolvedValue({ count: 1 })
   vi.stubGlobal("$fetch", async (path: string) => {
     if (path === "/api/experiments/sections") {
       return sections
