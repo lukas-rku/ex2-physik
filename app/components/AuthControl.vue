@@ -10,13 +10,13 @@ const { data: notificationData, refresh: refreshNotifications } = await useFetch
   server: false,
 })
 const unreadInboxCount = computed(() => notificationData.value?.unreadCount ?? 0)
-const pendingReviewCount = computed(() => notificationData.value?.moderatorNotifications ?? 0)
+const pendingReviewCount = computed(() => notificationData.value?.editorNotifications ?? 0)
 
 async function signOut() {
   await useAuth().client.signOut()
   if (user.value) {
     sessionStorage.removeItem(`notif-seen-${user.value.id}`)
-    sessionStorage.removeItem(`mod-notif-seen-${user.value.id}`)
+    sessionStorage.removeItem(`editor-notif-seen-${user.value.id}`)
   }
   await navigateTo("/")
 }

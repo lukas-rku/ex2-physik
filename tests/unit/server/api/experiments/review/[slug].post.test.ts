@@ -23,7 +23,7 @@ describe("Api Route PUT /api/experiments/review/[slug].post", () => {
 
     body: body,
     params: { slug: data.slug },
-    user: users.mod,
+    user: users.editor,
   })
 
   // mocks

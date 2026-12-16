@@ -22,6 +22,7 @@ defineRouteMeta({
               properties: {
                 id: { type: "string" },
                 role: { type: "string" },
+                isReviewer: { type: "boolean" },
                 createdAt: { type: "string", format: "date-time" },
                 updatedAt: { type: "string", format: "date-time" },
                 name: { type: "string" },

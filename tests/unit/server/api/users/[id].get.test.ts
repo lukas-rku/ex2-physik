@@ -32,7 +32,7 @@ describe("Api Route GET /api/users/{id}", () => {
     u.testAuthFail(context, [
       users.guest,
       users.user,
-      users.mod,
+      users.editor,
     ])
   }
 })

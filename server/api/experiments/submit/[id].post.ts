@@ -3,7 +3,7 @@ import { ExperimentStatus } from "@prisma/client"
 import { getExperimentReadyForReviewSchema } from "~~/shared/types"
 import { transformExperimentToSchemaType } from "~~/shared/types/Experiment.type"
 import { authorize } from "~~/server/utils/authorization"
-import { getEditorIds } from "~~/server/utils/moderation"
+import { getEditorIds } from "~~/server/utils/editors"
 
 export default defineEventHandler(async (event) => {
   const experiment = await prisma.experiment.findFirst({

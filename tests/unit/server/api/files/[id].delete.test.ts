@@ -30,6 +30,6 @@ describe("Api Route /api/files/[id].delete", () => {
     u.testSuccess(context)
 
     u.testIdFails(context)
-    u.testAuthFail(context, [users.unverified, users.mod, users.admin])
+    u.testAuthFail(context, [users.unverified, users.editor, users.admin])
   }
 })

@@ -39,7 +39,7 @@ export interface ReviewSummary {
   updatedAt: string | Date
 }
 
-export interface ModeratorTask {
+export interface EditorTask {
   updatedAt: Date
   reviews: {
     reviewerId: string

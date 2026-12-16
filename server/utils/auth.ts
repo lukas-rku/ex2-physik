@@ -72,6 +72,14 @@ export const auth = betterAuth({
     },
   },
   user: {
+    additionalFields: {
+      isReviewer: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+    },
     deleteUser: {
       enabled: true,
       beforeDelete: async (user, _) => {
