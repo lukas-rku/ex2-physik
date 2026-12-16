@@ -39,7 +39,7 @@ describe("Api Route api/experiments/[slug]/comments/index.post", () => {
 
     it("allows only verified admins to post and reply while locked", async () => {
       u.mockPrismaForSlugOrIdGet({ data: { ...experiment, commentsEnabled: false } }, "experiment")
-      for (const user of [users.user, users.mod, { ...users.admin, emailVerified: false }]) {
+      for (const user of [users.user, users.editor, { ...users.admin, emailVerified: false }]) {
         await expect(endpoint(u.getEvent({ ...context, user }))).rejects.toMatchObject({ statusCode: 403 })
       }
       for (const parentId of [undefined, comment.id]) {

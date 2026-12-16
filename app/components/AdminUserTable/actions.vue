@@ -4,7 +4,7 @@ import { useToast } from "@/components/ui/toast/use-toast"
 const { toast } = useToast()
 
 const { user } = defineProps<{
-  user: Pick<UserDetailAdmin, "id" | "name" | "banned" | "role">
+  user: Pick<UserDetailAdmin, "id" | "name" | "role" | "banned">
 }>()
 
 const emit = defineEmits<{
@@ -97,7 +97,7 @@ async function handleDelete() {
           <p>Ban aufheben</p>
         </TooltipContent>
       </Tooltip>
-      <Tooltip v-if="!user.banned">
+      <Tooltip v-else-if="user.role !== 'ADMIN'">
         <TooltipTrigger>
           <Icon
             class="mx-1 h-4 w-4"
@@ -124,6 +124,7 @@ async function handleDelete() {
         </Button>
       </ConfirmDeleteAlertDialog>
       <ConfirmDeleteAlertDialog
+        v-if="user.role !== 'ADMIN'"
         header="Löschen bestätigen"
         message="Diese Aktion kann nicht rückgängig gemacht werden. Der Account wird dauerhaft gelöscht."
         :on-delete="handleDelete"

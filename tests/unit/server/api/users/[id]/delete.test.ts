@@ -35,19 +35,17 @@ describe("Api Route DELETE /api/users/{id}", () => {
     u.testIdFails(context)
 
     // Authorization: only admins can delete users
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
 
-    it("prevents deleting the last admin", async () => {
+    it("prevents deleting admin accounts", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({
         ...data,
         role: "ADMIN",
       })
+      prisma.user.delete = vi.fn()
 
-      prisma.user.count = vi.fn().mockResolvedValueOnce(1)
-
-      await expect(endpoint(u.getEvent(context))).rejects.toThrow(
-        "Cannot delete the last admin user",
-      )
+      await expect(endpoint(u.getEvent(context))).rejects.toThrow("Cannot delete an admin user")
+      expect(prisma.user.delete).not.toHaveBeenCalled()
     })
 
     it("returns 404 if user does not exist", async () => {

@@ -34,7 +34,7 @@ describe("Api Route POST /api/users/{id}/ban", () => {
     u.testIdFails(context)
 
     // Authorization: only admins can ban users
-    u.testAuthFail(context, [users.guest, users.user, users.mod])
+    u.testAuthFail(context, [users.guest, users.user, users.editor])
 
     it("is a no-op if user is already banned", async () => {
       prisma.user.findUnique = vi.fn().mockResolvedValue({
@@ -48,6 +48,17 @@ describe("Api Route POST /api/users/{id}/ban", () => {
         id: data.id,
         banned: true,
       })
+    })
+
+    it("prevents banning admin accounts", async () => {
+      prisma.user.findUnique = vi.fn().mockResolvedValue({
+        ...data,
+        role: "ADMIN",
+      })
+      prisma.user.update = vi.fn()
+
+      await expect(endpoint(u.getEvent(context))).rejects.toThrow("Cannot ban an admin user")
+      expect(prisma.user.update).not.toHaveBeenCalled()
     })
 
     it("returns 404 if user does not exist", async () => {

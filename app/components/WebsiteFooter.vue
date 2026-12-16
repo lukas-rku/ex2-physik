@@ -5,12 +5,12 @@ const appName = runtimeConfig.public.appName
 </script>
 
 <template>
-  <footer class="bg-muted text-muted-foreground">
-    <div class="container mx-auto px-4 py-4 text-sm flex flex-col md:flex-row justify-between items-center">
-      <p class="order-last md:order-1 mb-4 md:mb-0 pt-5 md:pt-0">
-        &copy; {{ currentYear }} {{ appName }}
+  <footer class="border-t bg-background text-muted-foreground">
+    <div class="container flex min-h-16 flex-col items-center justify-between gap-4 py-4 text-sm md:h-16 md:flex-row md:py-0">
+      <p class="order-last md:order-1">
+        &copy; {{ currentYear }} <span v-if="appName === 'EX2Physik'">EX<sup class="relative -top-[0.35em] mx-[0.01em] text-[0.7em] font-semibold text-[hsl(var(--brand-accent))]">2</sup>Physik</span><span v-else>{{ appName }}</span>
       </p>
-      <ul class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 items-center order-1 md:order-last">
+      <ul class="order-1 flex flex-col items-center space-y-3 md:order-last md:flex-row md:space-x-6 md:space-y-0">
         <li>
           <NuxtLink
             to="/legal/terms-of-service"

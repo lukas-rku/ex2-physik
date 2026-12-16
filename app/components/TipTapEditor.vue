@@ -167,7 +167,7 @@ function insertMathFormula() {
 
 <template>
   <div v-if="editor">
-    <div class="max-w-4xl mx-auto">
+    <div class="w-full">
       <div class="border rounded-2xl shadow-md overflow-hidden bg-background">
         <!-- Toolbar -->
         <div class="flex flex-wrap items-center gap-2 p-3 border-b bg-background">

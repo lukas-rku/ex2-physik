@@ -1,4 +1,4 @@
-import type { ModeratorTask, ReviewSummary } from "#shared/types/Review.type"
+import type { EditorTask, ReviewSummary } from "#shared/types/Review.type"
 
 /**
  * Checks if a review is up to date with the experiment.
@@ -50,13 +50,13 @@ export function hasUserReviewedCurrentRound(
 }
 
 /**
- * Filters moderator tasks that still need attention (i.e., not reviewed in the current round).
+ * Filters editor tasks that still need attention (i.e., not reviewed in the current round).
  *
- * @param userId The ID of the moderator.
+ * @param userId The ID of the editor.
  * @param tasks The list of experiments with their reviews.
- * @returns The filtered list of moderator tasks.
+ * @returns The filtered list of editor tasks.
  */
-export function filterPendingModeratorTasks<T extends ModeratorTask>(
+export function filterPendingEditorTasks<T extends EditorTask>(
   userId: string,
   tasks: T[],
 ): T[] {

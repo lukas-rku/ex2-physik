@@ -8,8 +8,14 @@ import endpoint from "~~/server/api/startpage/index.get"
 
 describe("Api Route GET /api/startpage/index", () => {
   // definitions
-  const data = startpage
-  const expected = data
+  const data = {
+    ...startpage,
+    text: "<p>Startpage</p><script>alert(\"XSS\")</script>",
+  }
+  const expected = {
+    ...data,
+    text: "<p>Startpage</p>",
+  }
 
   const context = u.getTestContext({
     data, expected, endpoint,

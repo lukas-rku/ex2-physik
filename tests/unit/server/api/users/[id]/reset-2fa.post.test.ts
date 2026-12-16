@@ -21,7 +21,7 @@ describe("Admin 2FA reset", () => {
     tx.user.updateMany.mockResolvedValue({ count: 1 })
   })
 
-  it.each([users.guest, users.user, users.mod])("rejects a non-admin caller", async (user) => {
+  it.each([users.guest, users.user, users.editor])("rejects a non-admin caller", async (user) => {
     await expect(endpoint(u.getEvent({ ...context, user }))).rejects.toMatchObject({
       statusCode: user ? 403 : 401,
     })

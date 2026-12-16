@@ -46,6 +46,6 @@ describe("Api Route /api/files/users/index.post", () => {
       },
     ])
     // needs to be last, because it changes the user mock
-    u.testAuthFail(context, [users.guest, users.unverified, users.mod])
+    u.testAuthFail(context, [users.guest, users.unverified, users.editor])
   }
 })
