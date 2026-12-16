@@ -46,10 +46,14 @@ async function submitReject() {
   if (!experiment.value) return
 
   try {
-    await $fetch("/api/experiments/review/save", {
+    const endpoint = experiment.value.status === "PUBLISHED"
+      ? "/api/experiments/moderate"
+      : "/api/experiments/review/save"
+    await $fetch(endpoint, {
       method: "POST",
       body: {
         experimentId: experiment.value.id,
+        version: new Date(experiment.value.updatedAt).toISOString(),
         comments: comments.value,
         approve: false,
       },
@@ -75,7 +79,10 @@ async function submitReject() {
     />
 
     <div class="fixed bottom-0 left-0 w-full bg-background/80 backdrop-blur-md border-t p-6 flex justify-center gap-4 z-50">
-      <ExperimentReviewAcceptDialog :experiment="experiment" />
+      <ExperimentReviewAcceptDialog
+        v-if="experiment.status === 'IN_REVIEW'"
+        :experiment="experiment"
+      />
 
       <ExperimentReviewRejectDialog
         v-model:open="openDialog"

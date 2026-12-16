@@ -37,10 +37,14 @@ export default defineEventHandler(async (event) => {
   const editorIds = await getEditorIds(experiment.userId)
 
   await prisma.$transaction(async (tx) => {
-    await tx.experiment.update({
-      where: { id: experiment.id },
-      data: { status: "IN_REVIEW" },
+    const { count } = await tx.experiment.updateMany({
+      where: { id: experiment.id, status: experiment.status, updatedAt: experiment.updatedAt },
+      data: {
+        status: "IN_REVIEW",
+        updatedAt: new Date(Math.max(Date.now(), experiment.updatedAt.getTime() + 1)),
+      },
     })
+    if (!count) throw createError({ statusCode: 409, message: "Versuch wurde zwischenzeitlich geändert." })
 
     if (editorIds.length > 0) {
       await tx.notification.createMany({

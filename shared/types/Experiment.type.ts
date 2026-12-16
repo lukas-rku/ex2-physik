@@ -289,18 +289,20 @@ export function getExperimentReadyForReviewSchema(
 /**
  * Schema for reviewing an experiment.
  */
-export const experimentReviewSchema = z.object({
-  approve: z.boolean({ message: "Entscheidung wird benötigt" }),
-  message: z.string({ message: "Nachricht wird benötigt" }).nonempty("Nachricht wird benötigt").optional(),
-  deleteRatingsAndComments: z.boolean({ message: "Angabe wird benötigt" }),
-}).refine((value) => {
-  if (!value.approve) {
-    return value.message !== undefined
-  }
-  return true
-}, {
-  message: "Nachricht wird benötigt",
+const reviewVersion = z.object({
+  experimentId: z.string().uuid(),
+  version: z.string().datetime(),
 })
+
+export const experimentRejectionSchema = reviewVersion.extend({
+  approve: z.literal(false),
+  comments: z.record(z.string().uuid(), z.string()).optional(),
+})
+
+export const experimentReviewSchema = z.discriminatedUnion("approve", [
+  reviewVersion.extend({ approve: z.literal(true) }),
+  experimentRejectionSchema,
+])
 
 export interface ReorderEvent {
   added?: { element: ExperimentList, newIndex: number }

@@ -1,86 +1,41 @@
 <script lang="ts" setup>
-import { toTypedSchema } from "@vee-validate/zod"
-import { useForm } from "vee-validate"
 import { useToast } from "@/components/ui/toast/use-toast"
 
 const { experiment } = defineProps<{
-  experiment?: Pick<ExperimentList, "id" | "slug" | "revisionOf"> & { completedReviewsCount?: number }
+  experiment: Pick<ExperimentDetail, "id" | "updatedAt"> & { completedReviewsCount?: number }
 }>()
 const isFinalReview = computed(() => (experiment?.completedReviewsCount ?? 0) >= 1)
 const loading = ref(false)
 const open = ref(false)
 
-const schema = experimentReviewSchema
-const formSchema = toTypedSchema(schema)
-const form = useForm({
-  validationSchema: formSchema,
-  initialValues: {
-    approve: true,
-    deleteRatingsAndComments: true,
-  },
-})
-
 const { toast } = useToast()
 
-async function onAccept(deleteRatingsAndComments: boolean) {
-  try {
-    await $fetch("/api/experiments/review/save", {
-      method: "POST",
-      body: {
-        experimentId: experiment?.id,
-        approve: true,
-        deleteRatingsAndComments,
-      },
-    })
-
-    toast({
-      title: isFinalReview.value ? "Versuch veröffentlicht" : "Versuch bestätigt",
-      description: isFinalReview.value
-        ? "Der Versuch ist nun für alle sichtbar."
-        : "Ein zweiter Reviewer muss noch zustimmen.",
-      variant: "success",
-    })
-
-    await navigateTo("/experiments/review")
-  } catch {
-    toast({
-      title: "Fehler",
-      description: "Die Bestätigung konnte nicht gespeichert werden.",
-      variant: "destructive",
-    })
-  }
-}
-
-const onSubmit = form.handleSubmit(async (values) => {
+async function onSubmit() {
   if (loading.value) return
   loading.value = true
-
-  if (values.deleteRatingsAndComments == undefined) return
-
-  await onAccept(values.deleteRatingsAndComments)
-
-  open.value = false
-  loading.value = false
-})
-
-const openForm = (event: boolean) => {
-  open.value = event
-  if (event) {
-    form.resetForm({
-      values: {
-        approve: true,
-        deleteRatingsAndComments: true,
-      },
+  try {
+    const { status } = await $fetch("/api/experiments/review/save", {
+      method: "POST",
+      body: { experimentId: experiment.id, version: new Date(experiment.updatedAt).toISOString(), approve: true },
     })
+    const published = status === "PUBLISHED"
+    open.value = false
+    toast({
+      title: published ? "Versuch veröffentlicht" : "Versuch bestätigt",
+      description: published ? "Der Versuch ist nun für alle sichtbar." : "Ein zweiter Reviewer muss noch zustimmen.",
+      variant: "success",
+    })
+    await navigateTo("/experiments/review")
+  } catch {
+    toast({ title: "Fehler", description: "Die Bestätigung konnte nicht gespeichert werden.", variant: "destructive" })
+  } finally {
+    loading.value = false
   }
 }
 </script>
 
 <template>
-  <Dialog
-    :open="open"
-    @update:open="openForm"
-  >
+  <Dialog v-model:open="open">
     <DialogTrigger as-child>
       <Button
         :variant="isFinalReview ? 'default' : 'outline'"
