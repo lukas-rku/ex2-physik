@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
           name: experiment.name,
           slug: slug,
           duration: experiment.duration,
+          signs: { connect: experiment.signs.map(({ id }) => ({ id })) },
           ...(experiment.previewImageId && {
             previewImage: {
               connect: {
