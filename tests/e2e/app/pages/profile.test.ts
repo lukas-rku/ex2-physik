@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test"
 import { v4 as uuidv4 } from "uuid"
 
 test.describe("Profile Page", () => {
-  test("should show verified badge when email is verified", async ({ page }) => {
+  test("should show verified badge when email is verified", async ({ page, hasTouch }) => {
     await page.goto("/login", { waitUntil: "networkidle" })
     await page.locator("#email").click()
     await page.locator("#email").fill("user@test.test")
@@ -17,13 +17,16 @@ test.describe("Profile Page", () => {
       - button "Name oder E-Mail ändern"
       - button "Passwort ändern"
       `)
-    await expect(page.locator("div").filter({ hasText: /^user@test\.test$/ }).locator("span")).toBeVisible()
-    await page.locator("div").filter({ hasText: /^user@test\.test$/ }).locator("span").click()
-    await expect(page.locator("[id^='radix-vue-popover-content']")).toBeVisible()
-    await expect(page.locator("[id^='radix-vue-popover-content']")).toMatchAriaSnapshot(`
-      - dialog:
-        - paragraph: E-Mail ist verifiziert
-      `)
+    const verifiedIcon = page.locator("div").filter({ hasText: /^user@test\.test$/ }).locator("span")
+    await expect(verifiedIcon).toBeVisible()
+    // Desktop: hover card on hover, touch devices: popover on tap
+    if (hasTouch) {
+      await verifiedIcon.click()
+    } else {
+      await verifiedIcon.hover()
+    }
+    await expect(page.getByText("E-Mail ist verifiziert")).toBeVisible()
+    await expect(page.getByRole("button", { name: "E-Mail verifizieren" })).toHaveCount(0)
   })
 
   test("should show unverified badge when email is not verified", async ({ page }) => {
@@ -39,16 +42,17 @@ test.describe("Profile Page", () => {
       - text: UN
       - paragraph: Unverified
       - paragraph: unverified@test.test
+      - text: E-Mail ist nicht verifiziert
+      - button "E-Mail verifizieren"
       - button "Name oder E-Mail ändern"
       - button "Passwort ändern"
       `)
     await expect(page.locator("div").filter({ hasText: /^unverified@test\.test$/ }).locator("span")).toBeVisible()
-    await page.locator("div").filter({ hasText: /^unverified@test\.test$/ }).locator("span").click()
-    await expect(page.locator("[id^='radix-vue-popover-content']")).toBeVisible()
-    await expect(page.locator("[id^='radix-vue-popover-content']")).toMatchAriaSnapshot(`
-      - dialog:
-        - paragraph: E-Mail ist nicht verifiziert
-        - button "E-Mail verifizieren"
+    // Alert and button are always visible, no popup needed
+    await page.getByRole("button", { name: "E-Mail verifizieren" }).click()
+    await expect(page.getByRole("alert", { name: "E-Mail wurde versendet" })).toMatchAriaSnapshot(`
+      - alert "E-Mail wurde versendet":
+        - text: E-Mail wurde versendet Bitte überprüfe deinen Posteingang
       `)
   })
 
