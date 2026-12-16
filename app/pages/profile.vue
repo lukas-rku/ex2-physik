@@ -30,10 +30,18 @@ const canReviewExperiments = await allows(experimentAbilities.review)
 const { toast } = useToast()
 
 async function sendVerificationEmail() {
-  await useAuth().client.sendVerificationEmail({
+  const { error } = await useAuth().client.sendVerificationEmail({
     email: user.value!.email,
     callbackURL: "/profile",
   })
+  if (error) {
+    toast({
+      title: "Fehler",
+      description: "Die E-Mail konnte nicht versendet werden. Bitte versuche es erneut.",
+      variant: "error",
+    })
+    return
+  }
   toast({
     title: "E-Mail wurde versendet",
     description: "Bitte überprüfe deinen Posteingang",
