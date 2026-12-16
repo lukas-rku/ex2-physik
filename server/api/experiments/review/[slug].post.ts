@@ -1,4 +1,5 @@
 import { ExperimentStatus } from "@prisma/client"
+import { publishRevision } from "~~/server/lib/publishRevision"
 import { experimentReviewSchema } from "~~/shared/types"
 
 export default defineEventHandler(async (event) => {
@@ -11,17 +12,6 @@ export default defineEventHandler(async (event) => {
 
   const experiment = await prisma.experiment.findFirst({
     where: getSlugOrIdPrismaWhereClause(event),
-    include: {
-      revisionOf: {
-        select: {
-          id: true,
-          slug: true,
-          name: true,
-          ratingsSum: true,
-          ratingsCount: true,
-        },
-      },
-    },
   })
 
   if (!experiment) {
@@ -31,67 +21,15 @@ export default defineEventHandler(async (event) => {
   }
 
   if (reviewContent.approve) {
-    // Delete old version if revision
-    const revisionOf = experiment.revisionOf
-    if (revisionOf !== null && revisionOf !== undefined) {
-      if (!reviewContent.deleteRatingsAndComments) {
-        // adopt ratings and comments from old version
-        await prisma.$transaction(async () => {
-          // delete ratings that where made on the draft
-          await prisma.rating.deleteMany({
-            where: {
-              experimentId: experiment.id,
-            },
-          })
-          // copy ratings from previous version
-          await prisma.rating.updateMany({
-            where: {
-              experimentId: revisionOf.id,
-            },
-            data: {
-              experimentId: experiment.id,
-            },
-          })
-          // copy comments
-          await prisma.comment.updateMany({
-            where: {
-              experimentId: revisionOf.id,
-            },
-            data: {
-              experimentId: experiment.id,
-            },
-          })
-          const exp = await prisma.experiment.delete({
-            where: {
-              id: revisionOf.id,
-            },
-          })
-          await prisma.experiment.update({
-            where: { id: experiment.id },
-            data: {
-              ratingsSum: exp.ratingsSum,
-              ratingsCount: exp.ratingsCount,
-            },
-          })
-        })
-      } else {
-        await prisma.experiment.delete({
-          where: {
-            id: revisionOf.id,
-          },
-        })
-      }
+    if (experiment.revisionOfId) {
+      const originalId = experiment.revisionOfId
+      await prisma.$transaction(tx => publishRevision(tx, experiment.id, originalId))
+    } else {
+      await prisma.experiment.update({
+        where: { id: experiment.id },
+        data: { status: "PUBLISHED" },
+      })
     }
-    // Publish new version under same slug if the title is the same
-    await prisma.experiment.update({
-      where: { id: experiment.id },
-      data: {
-        status: "PUBLISHED",
-        slug: experiment.name === experiment.revisionOf?.name
-          ? experiment.revisionOf?.slug
-          : experiment.slug,
-      },
-    })
   } else {
     // Reject experiment with change request
     await prisma.experiment.update({

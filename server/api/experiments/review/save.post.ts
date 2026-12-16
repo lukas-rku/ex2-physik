@@ -1,3 +1,5 @@
+import { createNotification } from "~~/server/lib/createNotification"
+import { publishRevision } from "~~/server/lib/publishRevision"
 import { getUserOrThrowError } from "~~/server/utils/auth"
 
 export default defineEventHandler(async (event) => {
@@ -107,7 +109,7 @@ export default defineEventHandler(async (event) => {
           title: "Versuch beanstandet",
           message: `Dein Versuch "${experiment.name}" wurde beanstandet.`,
           link: `/experiments/edit/${experiment.id}`,
-        })
+        }, tx)
       }
 
       return { success: true, message: "Beanstandet. Status auf REJECTED gesetzt." }
@@ -125,51 +127,27 @@ export default defineEventHandler(async (event) => {
 
       const newStatus = otherApprovals >= 1 ? "PUBLISHED" : "IN_REVIEW"
 
-      await tx.experiment.update({
-        where: { id: experimentId },
-        data: {
-          status: newStatus,
-          updatedAt: now,
-        },
-      })
+      let slug = experiment.slug
+      if (newStatus === "PUBLISHED" && experiment.revisionOfId) {
+        slug = await publishRevision(tx, experiment.id, experiment.revisionOfId)
+      } else {
+        await tx.experiment.update({
+          where: { id: experimentId },
+          data: { status: newStatus, updatedAt: now },
+        })
+        if (newStatus === "PUBLISHED") {
+          await tx.report.updateMany({ where: { experimentId, seenByOwner: false }, data: { seenByOwner: true } })
+        }
+      }
 
       if (newStatus === "PUBLISHED" && experiment.userId) {
-        if (experiment.revisionOfId) {
-          // mark all reports of old experiment as seen
-          await tx.report.updateMany({
-            where: {
-              experimentId: experiment.revisionOfId,
-              seenByOwner: false,
-            },
-            data: {
-              seenByOwner: true,
-            },
-          })
-
-          // delete the old experiment
-          await tx.experiment.delete({
-            where: { id: experiment.revisionOfId },
-          })
-        }
-
-        // mark all reports of new experiment as seen
-        await tx.report.updateMany({
-          where: {
-            experimentId: experiment.id,
-            seenByOwner: false,
-          },
-          data: {
-            seenByOwner: true,
-          },
-        })
-
         await createNotification({
           userId: experiment.userId,
           type: "EXPERIMENT_PUBLISHED",
           title: "Versuch veröffentlicht!",
           message: `Dein Versuch "${experiment.name}" wurde veröffentlicht!`,
-          link: `/experiments/${experiment.slug}`,
-        })
+          link: `/experiments/${slug}`,
+        }, tx)
       }
 
       return {
