@@ -8,11 +8,16 @@ const { markAsRead, markAsUnread, markAllAsRead, deleteNotification, unreadCount
 const { page, pageSize } = getRequestPageMeta()
 const activeFilter = ref<"all" | "unread" | "read">("all")
 
-const { data: notifications, refresh } = await useLazyFetch<NotificationResponse>("/api/notifications", {
+const { data: notifications, error, status, refresh } = await useLazyFetch<NotificationResponse>("/api/notifications", {
   query: { page, pageSize, filter: activeFilter },
 })
 
-const typeConfig: Record<NotificationType, { icon: string, color: string, bg: string }> = {
+watch(notifications, (value) => {
+  if (value) unreadCount.value = value.unreadCount
+}, { immediate: true })
+
+const defaultTypeConfig = { icon: "lucide:bell", color: "text-muted-foreground", bg: "bg-muted border-border" }
+const typeConfig: Partial<Record<NotificationType, typeof defaultTypeConfig>> = {
   REPORT_NEW: { icon: "lucide:triangle-alert", color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
   REPORT_STATUS_UPDATE: { icon: "lucide:refresh-cw", color: "text-blue-500", bg: "bg-blue-500/10 border-blue-500/20" },
   EXPERIMENT_REJECTED: { icon: "lucide:ban", color: "text-orange-500", bg: "bg-orange-500/10 border-orange-500/20" },
@@ -27,6 +32,10 @@ const typeConfig: Record<NotificationType, { icon: string, color: string, bg: st
   REVIEWER_APPLICATION_REJECTED: { icon: "lucide:user-x", color: "text-orange-500", bg: "bg-orange-500/10 border-orange-500/20" },
   REVIEWER_ROLE_REVOKED: { icon: "lucide:shield-off", color: "text-destructive", bg: "bg-destructive/10 border-destructive/20" },
   SYSTEM: { icon: "lucide:bell", color: "text-muted-foreground", bg: "bg-muted border-border" },
+}
+
+function getTypeConfig(type: NotificationType) {
+  return typeConfig[type] ?? defaultTypeConfig
 }
 
 const formatDate = (dateStr: string | Date) => {
@@ -51,19 +60,16 @@ const handleToggleRead = async (notif: Notification) => {
     await markAsRead(notif.id)
   }
   await refresh()
-  unreadCount.value = notifications.value?.unreadCount ?? 0
 }
 
 const handleDelete = async (id: string) => {
   await deleteNotification(id)
   await refresh()
-  unreadCount.value = notifications.value?.unreadCount ?? 0
 }
 
 const handleMarkAllRead = async () => {
   await markAllAsRead()
   await refresh()
-  unreadCount.value = 0
 }
 
 // Long messages are cut after two lines and can be expanded
@@ -117,7 +123,6 @@ const handleLinkClick = async (notif: Notification) => {
   if (!notif.isRead) {
     await markAsRead(notif.id)
     await refresh()
-    unreadCount.value = notifications.value?.unreadCount ?? 0
   }
 }
 </script>
@@ -135,15 +140,15 @@ const handleLinkClick = async (notif: Notification) => {
           </h1>
           <div class="mt-1 flex items-center gap-2 text-sm">
             <Badge
-              v-if="notifications?.unreadCount"
+              v-if="unreadCount"
               variant="secondary"
               class="gap-1.5 rounded-md px-1.5 py-0"
             >
               <span class="size-1.5 rounded-full bg-primary animate-pulse" />
-              {{ notifications.unreadCount }} neu
+              {{ unreadCount }} neu
             </Badge>
             <span
-              v-else
+              v-else-if="status === 'success'"
               class="flex items-center gap-1.5 text-muted-foreground"
             >
               <CheckCheck class="size-4 text-emerald-500" /> Alles gelesen
@@ -169,7 +174,9 @@ const handleLinkClick = async (notif: Notification) => {
           variant="outline"
           size="icon"
           class="rounded-lg"
-          :disabled="!notifications?.unreadCount"
+          aria-label="Alle als gelesen markieren"
+          title="Alle als gelesen markieren"
+          :disabled="!unreadCount"
           @click="handleMarkAllRead"
         >
           <CheckCheck class="size-4" />
@@ -178,7 +185,26 @@ const handleLinkClick = async (notif: Notification) => {
     </header>
 
     <main class="mt-8 space-y-4">
-      <template v-if="notifications?.items.length">
+      <div
+        v-if="error"
+        role="alert"
+        class="space-y-2"
+      >
+        <p>Das Postfach konnte nicht geladen werden.</p>
+        <Button
+          variant="outline"
+          @click="refresh()"
+        >
+          Erneut versuchen
+        </Button>
+      </div>
+      <p
+        v-else-if="status === 'pending'"
+        role="status"
+      >
+        Postfach wird geladen …
+      </p>
+      <template v-else-if="notifications?.items.length">
         <div
           v-for="notif in notifications.items"
           :key="notif.id"
@@ -187,10 +213,10 @@ const handleLinkClick = async (notif: Notification) => {
             notif.isRead ? 'bg-muted/30 opacity-75' : 'bg-card shadow-sm ring-1 ring-primary/5',
           ]"
         >
-          <div :class="['flex size-12 shrink-0 items-center justify-center rounded-xl border shadow-sm', typeConfig[notif.type].bg]">
+          <div :class="['flex size-12 shrink-0 items-center justify-center rounded-xl border shadow-sm', getTypeConfig(notif.type).bg]">
             <Icon
-              :name="typeConfig[notif.type].icon"
-              :class="['size-6', typeConfig[notif.type].color]"
+              :name="getTypeConfig(notif.type).icon"
+              :class="['size-6', getTypeConfig(notif.type).color]"
             />
           </div>
 
@@ -243,6 +269,7 @@ const handleLinkClick = async (notif: Notification) => {
                   variant="ghost"
                   size="icon"
                   class="size-8 text-muted-foreground"
+                  :aria-label="notif.isRead ? 'Als ungelesen markieren' : 'Als gelesen markieren'"
                   @click="handleToggleRead(notif)"
                 >
                   <component

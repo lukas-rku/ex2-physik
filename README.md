@@ -18,9 +18,49 @@ Create a `.env`, `.env.test` and `.env.development` file in the root directory o
 
 In the `.env` file change `localhost` in the `DATABASE_URL` to `db` for the docker container to work correctly.
 
+### 2FA cookie signing key
+
+Production servers (including Docker and `npm run preview`) need a private
+`TWOFA_COOKIE_SECRET` at **runtime**, not at build time. Generate a separate key
+for each environment:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Set the output as `TWOFA_COOKIE_SECRET` in your deployment's secret store or
+local Docker Compose `.env`. For `npm run preview`, set it in the shell or
+`.env.development`. Never commit it. All replicas of one deployment must use
+the same key. Startup rejects missing keys, keys shorter than 32 characters,
+single-character repetitions and the old public example. Replace that example
+before upgrading. Rotating the key requires users to verify again and invalidates
+pending 2FA setup and recovery-code displays, not enrolled authenticators.
+
+`npm run dev` (including Playwright's dev server) uses a temporary random key
+if no valid key is configured. Restarting that server then invalidates its 2FA
+cookies. Vitest generates its own key for each run.
+
+The session-bound 2FA proof lasts at most 12 hours. The sealed setup state and
+the temporary copy of regenerated recovery codes each expire after 15 minutes.
+This does not expire saved recovery codes. Verification, app changes, recovery
+code generation and setup confirmation share a limit of 10 attempts per account
+per 60-second window, including successful requests. PostgreSQL tracks the window
+across sessions and replicas. A blocked request returns HTTP 429 with
+`Retry-After: 60` and does not extend the window.
+
+Run `npm run test:e2e:2fa` for the [mandatory 2FA browser tests](./tests/2fa.md).
+
 ### Database
 
 Before running the application, you need to create the database. The migrations are run automatically on the server start.
+
+Usernames are case-sensitive and unique. When the username index is added to an
+existing database, the oldest account keeps each duplicated name; later accounts
+receive the next free numeric suffix (for example, `Name-2`).
+
+The role migration renames `MODERATOR` to `EDITOR` without changing account
+permissions. When switching to this branch, regenerate Prisma Client and restart
+the development server so its role enum matches the database.
 
 Start the development database with:
 
@@ -41,6 +81,22 @@ Start the development server on `http://localhost:3000`:
 ```bash
 npm run dev
 ```
+
+### Two-factor authentication in development
+
+`npm run dev` skips 2FA setup and verification by default. You still need to sign in, and account roles and permissions are unchanged. The bypass does not issue a 2FA verification cookie or change the account's 2FA settings.
+
+New environment files copied from `.env.example` include a commented 2FA option. On `npm run dev`, the [predev script](./scripts/ensure-dev-2fa-option.mjs) also adds it to existing `.env.development` files if the option is missing, without changing an existing value.
+
+To test the real setup, login challenge, or recovery-code flow, uncomment this line in `.env.development` and restart the dev server:
+
+```dotenv
+DEV_REQUIRE_2FA=true
+```
+
+Use a local test account. To return to the default development behavior, comment the line out again or set it to `false`, then restart. Production builds always require 2FA; neither this flag nor the old `TWOFA_ENABLED` variable can turn it off.
+
+The policy lives in [the server's 2FA utility](./server/utils/twofa.ts). [Session validation](./server/utils/auth.ts) applies it to protected requests, the [2FA status endpoint](./server/api/2fa/status.get.ts) tells the UI whether to prompt, and the [2FA API guard](./server/utils/twoFaHandler.ts) disables setup and other 2FA operations while the bypass is active.
 
 ## Production
 

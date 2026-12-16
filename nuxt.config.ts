@@ -30,7 +30,7 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    logLevel: "debug",
+    logLevel: "info",
     fileMount: "./public",
     trustedOrigins: "http://localhost:3000",
     public: {
@@ -58,11 +58,6 @@ export default defineNuxtConfig({
         "server/lib",
       ],
     },
-    rollupConfig: {
-      plugins: [
-        vue(),
-      ],
-    },
     scheduledTasks: {
       "0 0 * * 0": "db:remove-unlinked-files", // Every week at midnight on Sunday
     },
@@ -82,6 +77,17 @@ export default defineNuxtConfig({
   },
 
   hooks: {
+    "nitro:config": (config) => {
+      // Nitro 2.11 needs the legacy resolver for Prisma builds, but not for Windows dev imports.
+      if (process.platform === "win32" && !config.dev) {
+        config.experimental = { ...config.experimental, legacyExternals: true }
+      }
+      // Register Vue directly with Nitro to compile server-side email templates.
+      config.rollupConfig = {
+        ...config.rollupConfig,
+        plugins: [config.rollupConfig?.plugins, vue()],
+      }
+    },
     "nitro:build:public-assets": copyPrismaAssets,
   },
 

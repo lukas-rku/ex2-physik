@@ -14,17 +14,31 @@ export async function getTwofaUserRecord(userId: string) {
   })
 }
 
-export async function verifyTwofaInput(event: unknown) {
-  if (typeof event !== "object" || event === null) {
-    throw createError({ statusCode: 400, statusMessage: "Invalid Event" })
+// Reserve a slot atomically before doing expensive work. A rejected request
+// neither extends the window nor increments the counter.
+export async function limitTwofaAttempts(event: H3Event, userId: string) {
+  const updated = await prisma.$executeRaw`
+    INSERT INTO "TwofaWindow" ("userId", "resetAt", "attempts")
+    VALUES (${userId}, NOW() + INTERVAL '1 minute', 1)
+    ON CONFLICT ("userId") DO UPDATE SET
+      "attempts" = CASE WHEN "TwofaWindow"."resetAt" <= NOW() THEN 1 ELSE "TwofaWindow"."attempts" + 1 END,
+      "resetAt" = CASE WHEN "TwofaWindow"."resetAt" <= NOW() THEN EXCLUDED."resetAt" ELSE "TwofaWindow"."resetAt" END
+    WHERE "TwofaWindow"."resetAt" <= NOW() OR "TwofaWindow"."attempts" < 10
+  `
+  if (updated === 0) {
+    setResponseHeader(event, "Retry-After", "60")
+    throw createError({ statusCode: 429, statusMessage: "Too many 2FA attempts" })
   }
+}
 
-  const body = await readBody<{ code?: string }>(event as H3Event)
-  if (!body?.code) {
+export async function verifyTwofaInput(event: H3Event) {
+  const body = await readBody<{ code?: string }>(event)
+  if (typeof body?.code !== "string" || !body.code.trim()) {
     throw createError({ statusCode: 400, statusMessage: "Code required" })
   }
 
-  const user = await getUserOrThrowError(event as H3Event)
+  const user = await getUserOrThrowError(event)
+  await limitTwofaAttempts(event, user.id)
   const record = await getTwofaUserRecord(user.id)
 
   if (!record) {
@@ -32,33 +46,34 @@ export async function verifyTwofaInput(event: unknown) {
   }
 
   let ok = false
-  let usedRecoveryIndex: number | undefined = undefined
   const input = body.code.trim()
 
-  if (record.twoFactorSecret) {
+  if (/^\d+$/.test(input) && record.twoFactorSecret) {
     ok = await verifyTotp(input, record.twoFactorSecret)
   }
 
-  // if not totp -> check for recovery code
-  if (!ok && record.twoFactorRecoveryCodes?.length) {
-    const idx = record.twoFactorRecoveryCodes.findIndex(stored =>
-      verifyRecoveryCode(input, stored),
-    )
-    if (idx !== -1) {
-      ok = true
-      usedRecoveryIndex = idx
-
+  // Never run bcrypt for a mistyped TOTP or malformed input.
+  if (/^[A-F0-9]{5}-[A-F0-9]{5}$/i.test(input)) {
+    for (const [idx, stored] of record.twoFactorRecoveryCodes.entries()) {
+      if (!await verifyRecoveryCode(input, stored)) continue
       // Remove used recovery code
       const updatedCodes = [...record.twoFactorRecoveryCodes]
       updatedCodes.splice(idx, 1)
-      await prisma.user.update({
-        where: { id: user.id },
+      const consumed = await prisma.user.updateMany({
+        where: {
+          id: user.id,
+          twoFactorEnabled: record.twoFactorEnabled,
+          twoFactorSecret: record.twoFactorSecret,
+          twoFactorRecoveryCodes: { equals: record.twoFactorRecoveryCodes },
+        },
         data: { twoFactorRecoveryCodes: updatedCodes },
       })
+      ok = consumed.count === 1
+      break
     }
   }
 
-  return { ok, user, record, usedRecoveryIndex }
+  return { ok, user, record }
 }
 
 export function ensure2faEnabledGlobally() {

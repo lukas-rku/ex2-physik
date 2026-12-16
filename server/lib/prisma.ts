@@ -25,22 +25,23 @@ const prismaClientSingleton = () => {
 
   prisma.$on("query", (e) => {
     if (process.env.NODE_ENV !== "test") {
-      dbLogger.debug(e.query, { params: e.params })
+      // SQL, bound values and raw Prisma errors may contain credentials or 2FA material.
+      dbLogger.debug("Database query", { durationMs: e.duration, target: e.target })
     }
   })
   prisma.$on("error", (e) => {
     if (process.env.NODE_ENV !== "test") {
-      dbLogger.error(e.message)
+      dbLogger.error("Database operation failed", { target: e.target })
     }
   })
   prisma.$on("info", (e) => {
     if (process.env.NODE_ENV !== "test") {
-      dbLogger.info(e.message)
+      dbLogger.info("Database info", { target: e.target })
     }
   })
   prisma.$on("warn", (e) => {
     if (process.env.NODE_ENV !== "test") {
-      dbLogger.warn(e.message)
+      dbLogger.warn("Database warning", { target: e.target })
     }
   })
 

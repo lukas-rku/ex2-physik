@@ -1,3 +1,9 @@
+/** Auth error shared by registration and account updates. */
+export const usernameTakenError = {
+  code: "USERNAME_TAKEN",
+  message: "Dieser Nutzername wird bereits verwendet. Bitte wähle einen anderen.",
+}
+
 /**
  * Utillity function to convert a session to a user detail
  */

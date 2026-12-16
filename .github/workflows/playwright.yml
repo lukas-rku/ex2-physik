@@ -62,6 +62,10 @@ jobs:
       - name: Run Playwright tests
         run: npm run test:e2e
 
+      - name: Test mandatory 2FA in Chromium
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e:2fa
+
       - name: Upload Playwright report
         uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}

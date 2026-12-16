@@ -29,10 +29,17 @@ export function getIdPrismaWhereClause(event: Event) {
   return whereClause
 }
 
+/** Identifies a Prisma unique constraint violation on a specific field. */
+export function isPrismaUniqueError(error: unknown, attribute: string): boolean {
+  return error instanceof PrismaClientKnownRequestError
+    && error.code === "P2002"
+    && Array.isArray(error.meta?.target)
+    && error.meta.target.includes(attribute)
+}
+
 /**
- * Executes a given asynchronous function and catches Prisma unique constraint errors.
- * If a unique constraint error occurs on the specified attribute, it returns "NOTUNIQUE".
- * Otherwise, it returns the result of the function or rethrows any other errors.
+ * Returns "NOTUNIQUE" for a unique constraint violation on the specified field.
+ * Otherwise, returns the result or rethrows the original error.
  */
 export async function catchPrismaUniqueError<T>(
   call: () => Promise<T>,
@@ -41,17 +48,8 @@ export async function catchPrismaUniqueError<T>(
   try {
     return await call()
   } catch (error) {
-    if (error instanceof PrismaClientKnownRequestError) {
-      if (error.code === "P2002"
-        && error.meta?.target && error.meta?.target instanceof Array
-        && error.meta.target.includes(attribute)) {
-        return "NOTUNIQUE"
-      } else {
-        throw error
-      }
-    } else {
-      throw error
-    }
+    if (isPrismaUniqueError(error, attribute)) return "NOTUNIQUE"
+    throw error
   }
 }
 

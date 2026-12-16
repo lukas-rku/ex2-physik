@@ -48,41 +48,44 @@ watch(() => user, (newUser) => {
 })
 
 const { toast } = useToast()
+const { client } = useAuth()
 const onSubmit = form.handleSubmit(async (values) => {
   if (loading.value) return
   loading.value = true
-  let hasError = false
 
-  // Do not put this in an if and only update when changed
-  // because then the email update is not displayed when the
-  // email is changed directly because the current email was
-  // not verified.
-  await useAuth().client.updateUser({
-    name: values.name,
-  })
-
-  if (values.email !== user.email) {
-    const { error } = await useAuth().client.changeEmail({
-      newEmail: values.email,
-      callbackURL: "/profile",
-    })
-    if (error?.code === "COULDNT_UPDATE_YOUR_EMAIL") {
-      hasError = true
-      knownMails.push(values.email)
-      form.validate()
+  try {
+    // Keep this request even for an unchanged name to preserve session refresh on email changes.
+    const { error: nameError } = await client.updateUser({ name: values.name })
+    if (nameError?.code === usernameTakenError.code) {
+      form.setFieldError("name", usernameTakenError.message)
+      return
     }
-  }
+    if (nameError) {
+      form.setFieldError("name", "Der Nutzername konnte nicht gespeichert werden.")
+      return
+    }
 
-  if (!hasError) {
+    if (values.email !== user.email) {
+      const { error } = await client.changeEmail({
+        newEmail: values.email,
+        callbackURL: "/profile",
+      })
+      if (error?.code === "COULDNT_UPDATE_YOUR_EMAIL") {
+        knownMails.push(values.email)
+        await form.validate()
+        return
+      }
+    }
+
     toast({
       title: "Account aktualisiert",
       description: "Dein Account wurde erfolgreich aktualisiert.",
       variant: "success",
     })
+    open.value = false
+  } finally {
+    loading.value = false
   }
-
-  open.value = hasError
-  loading.value = false
 })
 </script>
 
@@ -156,6 +159,7 @@ const onSubmit = form.handleSubmit(async (values) => {
       </form>
       <DialogFooter>
         <Button
+          :disabled="loading"
           type="submit"
           @click="onSubmit"
         >

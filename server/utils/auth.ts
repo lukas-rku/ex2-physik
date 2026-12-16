@@ -1,20 +1,51 @@
 import { betterAuth } from "better-auth"
-import { APIError } from "better-auth/api"
+import { APIError, createAuthMiddleware } from "better-auth/api"
 import { admin } from "better-auth/plugins"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import type { User as PrismaUser } from "@prisma/client"
 import { render } from "@vue-email/render"
 import prisma from "../lib/prisma"
+import { isPrismaUniqueError } from "./prisma"
+import { isTwofaGloballyEnabled, verifyTwofaCookie } from "./twofa"
 import type { Event } from "./utils"
 import verifyAccountEmail from "./emailTemplates/verifyAccountEmail.vue"
 import resetPasswordEmail from "./emailTemplates/resetPasswordEmail.vue"
 import UpdatedEmailVerificationTemplate from "./emailTemplates/updatedEmailVerificationTemplate.vue"
+import { usernameTakenError } from "~~/shared/utils/auth"
+
+const createPrismaAdapter = prismaAdapter(prisma, { provider: "postgresql" })
 
 /**
  * betterAuth config
  */
 export const auth = betterAuth({
-  database: prismaAdapter(prisma, { provider: "postgresql" }),
+  database: (options: Parameters<typeof createPrismaAdapter>[0]): ReturnType<typeof createPrismaAdapter> => {
+    const adapter = createPrismaAdapter(options)
+    return {
+      ...adapter,
+      async update(input) {
+        try {
+          return await adapter.update(input)
+        } catch (error) {
+          // Map only username collisions; email and other errors keep their existing behavior.
+          if (input.model === "user" && isPrismaUniqueError(error, "name")) {
+            throw new APIError("CONFLICT", usernameTakenError)
+          }
+          throw error
+        }
+      },
+    }
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const error = ctx.context.returned
+      // Better Auth wraps sign-up database failures in an APIError with the original error in details.
+      if (ctx.path === "/sign-up/email" && error instanceof APIError
+        && isPrismaUniqueError(error.body?.details, "name")) {
+        throw new APIError("CONFLICT", usernameTakenError)
+      }
+    }),
+  },
   trustedOrigins: useRuntimeConfig().trustedOrigins.split(","),
   emailAndPassword: {
     enabled: true,
@@ -129,14 +160,34 @@ export const auth = betterAuth({
   ],
 })
 
-/**
- * getUserDetail()
- */
+// These requests establish or inspect the second factor before the session is verified.
+const twofaEnrollmentRoutes = new Set([
+  "GET /api/2fa/status", "GET /api/2fa/setup", "POST /api/2fa/enable",
+  "POST /api/2fa/confirm-recovery", "POST /api/2fa/challenge",
+])
+
+/** Public reads use guest permissions until this login has completed 2FA. */
 export async function getUser(event: Event): Promise<UserDetail | null> {
   const session = await auth.api.getSession({
     headers: event.headers,
+    // Only the browser-facing session endpoint should renew the session cookie.
+    query: { disableRefresh: true },
   })
-  return sessionToUserDetail(session)
+  return getSessionUser(event, session)
+}
+
+export async function getSessionUser(event: Event, session: typeof auth.$Infer.Session | null): Promise<UserDetail | null> {
+  event.context.twofaSessionToken = session?.session.token
+  const user = sessionToUserDetail(session) ?? null
+  if (user && isTwofaGloballyEnabled() && !twofaEnrollmentRoutes.has(`${event.method} ${getRequestURL(event).pathname}`)) {
+    const record = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { twoFactorEnabled: true },
+    })
+    const token = getCookie(event, "twofa_verified")
+    if (!record?.twoFactorEnabled || !token || !verifyTwofaCookie(token, user.id, event)) return null
+  }
+  return user
 }
 
 /**

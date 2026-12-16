@@ -1,1 +1,3 @@
+# LF used for shell scripts so they run in Linux containers.
 * text=auto
+*.sh text eol=lf

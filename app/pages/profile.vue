@@ -63,168 +63,117 @@ function numberOfOwnExperiments(): string {
     : `${numberOfOwnExperiments} Experimente`
 }
 
-const twofaStatus = ref<{ enabled: boolean }>({ enabled: false })
+const twofaStatus = ref<{ enabled: boolean, bypassed?: boolean }>({ enabled: false })
 const twofaLoading = ref(false)
-const twofaSetup = ref<{ secret: string, otpauthUrl: string, issuer: string } | null>(null)
 const twofaCode = ref("")
-const twofaRecoveryCodes = ref<string[] | null>(null)
-const twofaDisableCode = ref("")
-const qrDataUrl = ref<string | null>(null)
-const qrLoading = ref(false)
+const pendingRecovery = ref<{ batchId: string, recoveryCodes: string[] } | null>(null)
+const recoveryRevealed = ref(false)
+const recoverySaved = ref(false)
+const recoveryLoadFailed = ref(false)
+const copyRecoveryCodes = useCopyRecoveryCodes()
+const twofaReplacementCode = ref("")
 
 const { data: twofaStatusData } = await useFetch("/api/2fa/status")
 if (twofaStatusData?.value) {
   twofaStatus.value = twofaStatusData.value
+  twofaLoading.value = twofaStatus.value.enabled
 }
 
-async function startTwofaSetup() {
-  twofaLoading.value = true
-  qrLoading.value = true
-  twofaRecoveryCodes.value = null
-  try {
-    const { data } = await useFetch("/api/2fa/setup")
-    if (data.value) {
-      twofaSetup.value = data.value
-      qrDataUrl.value = data.value.qrDataUrl
-    }
-  } catch (e: unknown) {
-    let message = "Unbekannter Fehler"
-
-    if (typeof e === "object" && e !== null) {
-      const err = e as {
-        message?: string
-        data?: { message?: string }
-      }
-
-      if (err.data?.message) {
-        message = err.data.message
-      } else if (err.message) {
-        message = err.message
-      }
-    }
-    console.error(e)
-    toast({
-      title: "2FA-Einrichtung fehlgeschlagen",
-      description: `${message} — bitte Migrationen ausführen und Session prüfen.`,
-      variant: "destructive",
-    })
-  } finally {
-    twofaLoading.value = false
-    qrLoading.value = false
-  }
+function showPendingRecovery(batch: typeof pendingRecovery.value) {
+  pendingRecovery.value = batch
+  // A new or restored batch always starts masked and unconfirmed.
+  recoveryRevealed.value = false
+  recoverySaved.value = false
 }
 
-async function confirmTwofaEnable() {
-  if (!twofaCode.value) return
+async function loadPendingRecovery() {
   twofaLoading.value = true
   try {
-    const res = await $fetch("/api/2fa/enable", { method: "POST", body: { code: twofaCode.value } })
-    if (res?.recoveryCodes) {
-      twofaRecoveryCodes.value = res.recoveryCodes
-      toast({
-        title: "2FA aktiviert",
-        description: "Die Zwei-Faktor-Authentifizierung wurde erfolgreich aktiviert.",
-        variant: "success",
-      })
-      twofaCode.value = ""
-      twofaStatus.value.enabled = true
-    }
-  } catch (e: unknown) {
-    toast({ title: "2FA Error", description: getErrorMessage(e), variant: "destructive" })
+    const { pending } = await $fetch("/api/2fa/recoveries")
+    showPendingRecovery(pending)
+    recoveryLoadFailed.value = false
+  } catch {
+    recoveryLoadFailed.value = true
   } finally {
     twofaLoading.value = false
   }
 }
+
+// Fetch pending codes in the browser so they stay out of the SSR payload.
+onMounted(() => {
+  if (twofaStatus.value.enabled) void loadPendingRecovery()
+})
 
 async function regenerateRecoveryCodes() {
-  if (!twofaCode.value) return
+  if (twofaLoading.value || pendingRecovery.value || recoveryLoadFailed.value || !twofaCode.value.trim()) return
   twofaLoading.value = true
   try {
     const res = await $fetch("/api/2fa/recoveries", { method: "POST", body: { code: twofaCode.value } })
-    if (res?.recoveryCodes) {
-      twofaRecoveryCodes.value = res.recoveryCodes
-      toast({
-        title: "Wiederherstellungscodes neu erzeugt",
-        description: "Die neuen Codes wurden erfolgreich generiert.",
-        variant: "success",
-      })
-      twofaCode.value = ""
-    }
-  } catch (e: unknown) {
-    toast({ title: "2FA Error", description: getErrorMessage(e), variant: "destructive" })
-  } finally {
-    twofaLoading.value = false
-  }
-}
-
-async function disableTwofa() {
-  if (!twofaDisableCode.value) {
-    toast({
-      title: "Fehler",
-      description: "Bitte gib den 2FA-Code ein",
-      variant: "destructive",
-    })
-    return
-  }
-
-  twofaLoading.value = true
-  try {
-    await $fetch("/api/2fa/disable", {
-      method: "POST",
-      body: { code: twofaDisableCode.value },
-    })
-    twofaStatus.value.enabled = false
-    twofaSetup.value = null
-    twofaRecoveryCodes.value = null
+    showPendingRecovery(res)
     twofaCode.value = ""
-    twofaDisableCode.value = ""
-
     toast({
-      title: "2FA deaktiviert",
-      description: "Die Zwei-Faktor-Authentifizierung wurde erfolgreich deaktiviert.",
+      title: "Wiederherstellungscodes neu erzeugt",
+      description: "Die neuen Codes wurden erfolgreich generiert.",
       variant: "success",
     })
   } catch (e: unknown) {
-    toast({ title: "2FA Fehler", description: getErrorMessage(e), variant: "destructive" })
+    toast({ title: "Neue Codes nicht erstellt", description: twofaErrorMessage(e, "Prüfe deinen Code und versuche es erneut."), variant: "destructive" })
   } finally {
     twofaLoading.value = false
   }
 }
 
-function copyRecoveryCodes() {
-  if (twofaRecoveryCodes.value && twofaRecoveryCodes.value.length > 0) {
-    navigator.clipboard.writeText(twofaRecoveryCodes.value.join("\n"))
-  } else {
+async function confirmRecoverySaved() {
+  if (!pendingRecovery.value || !recoverySaved.value || twofaLoading.value) return
+  twofaLoading.value = true
+  try {
+    await $fetch("/api/2fa/recoveries", {
+      method: "DELETE",
+      body: { batchId: pendingRecovery.value.batchId, saved: true },
+    })
+    showPendingRecovery(null)
+  } catch (e: unknown) {
+    if (e && typeof e === "object" && "statusCode" in e && e.statusCode === 409) {
+      await loadPendingRecovery()
+    }
     toast({
-      title: "Keine Wiederherstellungscodes",
-      description: "Es sind keine Wiederherstellungscodes verfügbar.",
+      title: "Speicherung nicht bestätigt",
+      description: "Bitte prüfe die angezeigten Codes und versuche es erneut.",
       variant: "destructive",
     })
+  } finally {
+    twofaLoading.value = false
+  }
+}
+
+async function replaceTwofa() {
+  if (twofaLoading.value || !twofaReplacementCode.value.trim()) return
+  twofaLoading.value = true
+  try {
+    await $fetch("/api/2fa/replace", { method: "POST", body: { code: twofaReplacementCode.value } })
+    twofaReplacementCode.value = ""
+    await navigateTo({ path: "/2fa/setup", query: { replace: "1" } })
+  } catch (e) {
+    toast({
+      title: "Neue 2FA-Einrichtung nicht gestartet",
+      description: twofaErrorMessage(e, "Prüfe den Code deiner App oder verwende einen gültigen Wiederherstellungscode."),
+      variant: "destructive",
+    })
+  } finally {
+    twofaLoading.value = false
   }
 }
 
 function downloadRecoveryCodes() {
-  if (!twofaRecoveryCodes.value || twofaRecoveryCodes.value.length === 0) return
+  if (!pendingRecovery.value) return
 
-  const blob = new Blob([twofaRecoveryCodes.value.join("\n")], { type: "text/plain" })
+  const blob = new Blob([pendingRecovery.value.recoveryCodes.join("\n")], { type: "text/plain" })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
   a.download = "2fa-recovery-codes-" + process.env.APP_IMAGE + ".txt"
   a.click()
   URL.revokeObjectURL(url)
-}
-
-function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
-  if (typeof e !== "object" || e === null) return fallback
-
-  const err = e as { message?: string, statusMessage?: string, data?: { message?: string, statusMessage?: string } }
-
-  return err.data?.statusMessage
-    ?? err.statusMessage
-    ?? err.data?.message
-    ?? err.message
-    ?? fallback
 }
 </script>
 
@@ -409,7 +358,11 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
           <span>🔒</span>
           <span>Zwei-Faktor-Authentifizierung</span>
           <span
-            v-if="twofaStatus.enabled"
+            v-if="twofaStatus.bypassed"
+            class="text-muted-foreground text-sm"
+          >im Entwicklungsmodus übersprungen</span>
+          <span
+            v-else-if="twofaStatus.enabled"
             class="text-green-600 text-xl"
           >aktiviert</span>
           <span
@@ -420,124 +373,49 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
 
         <!-- 2FA Disabled -->
         <div
-          v-if="!twofaStatus.enabled"
+          v-if="!twofaStatus.bypassed && !twofaStatus.enabled"
           class="space-y-4"
         >
           <div class="text-sm">
             2FA ist aktuell deaktiviert.
           </div>
-          <Button
-            :loading="twofaLoading"
-            @click="startTwofaSetup"
-          >
+          <Button @click="navigateTo('/2fa/setup')">
             Einrichtung starten
           </Button>
-          <div
-            v-if="twofaSetup"
-            class="space-y-3"
-          >
-            <div class="text-sm">
-              Scanne diesen QR-Code mit deiner Authenticator-App oder verwende das Secret.
-            </div>
-            <div class="flex items-center space-x-4">
-              <div
-                v-if="qrLoading"
-                class="animate-spin w-6 h-6 border-2 border-gray-300 border-t-gray-600 rounded-full"
-              />
-              <img
-                v-else-if="qrDataUrl"
-                :src="qrDataUrl"
-                alt="QR"
-                class="border rounded"
-              >
-            </div>
-
-            <div class="flex flex-col mt-2 text-xs">
-              <div>
-                <strong>Secret:</strong> {{ twofaSetup.secret }}
-              </div>
-            </div>
-            <div class="grid gap-2 max-w-xs">
-              <label class="text-sm font-medium">6-stelliger Code</label>
-              <div class="flex space-x-2">
-                <Input
-                  v-model="twofaCode"
-                  class="h-10"
-                  placeholder="123456"
-                  inputmode="numeric"
-                  maxlength="6"
-                  @keyup.enter="confirmTwofaEnable"
-                />
-                <Button
-                  class="h-10"
-                  :loading="twofaLoading"
-                  @click="confirmTwofaEnable"
-                >
-                  Bestätigen
-                </Button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Recovery Codes for newly enabled 2FA -->
-          <div
-            v-if="twofaRecoveryCodes"
-            class="space-y-2"
-          >
-            <div class="text-sm font-medium">
-              Wiederherstellungscodes
-            </div>
-            <div class="text-xs text-yellow-600">
-              Diese Codes werden nur einmal angezeigt. Bitte sicher speichern.
-            </div>
-            <ul class="text-sm grid grid-cols-2 gap-2">
-              <li
-                v-for="c in twofaRecoveryCodes"
-                :key="c"
-                class="font-mono p-2 border rounded"
-              >
-                {{ c }}
-              </li>
-            </ul>
-            <div class="flex space-x-2 mt-1">
-              <Button
-                size="sm"
-                variant="outline"
-                @click="copyRecoveryCodes"
-              >
-                Kopieren
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                @click="downloadRecoveryCodes"
-              >
-                Als .txt speichern
-              </Button>
-            </div>
-          </div>
         </div>
 
         <!-- 2FA Enabled -->
         <div
-          v-else
+          v-else-if="twofaStatus.enabled"
           class="space-y-4"
         >
           <div class="grid gap-2 max-w-xs">
-            <label class="text-sm font-medium">Wiederherstellungscodes neu erzeugen</label>
+            <label
+              for="twofa-regeneration-code"
+              class="text-sm font-medium"
+            >Wiederherstellungscodes neu erzeugen</label>
+            <p
+              id="twofa-regeneration-warning"
+              class="text-sm text-muted-foreground"
+            >
+              Sobald du neue Codes erzeugst, werden deine bisherigen Wiederherstellungscodes <strong class="text-destructive">sofort ungültig</strong>.
+            </p>
             <div class="flex space-x-2">
               <Input
+                id="twofa-regeneration-code"
                 v-model="twofaCode"
                 class="h-10"
                 placeholder="2FA-Code"
                 inputmode="text"
                 maxlength="11"
+                aria-describedby="twofa-regeneration-warning"
+                :disabled="twofaLoading || !!pendingRecovery || recoveryLoadFailed"
                 @keyup.enter="regenerateRecoveryCodes"
               />
               <Button
                 class="h-10"
                 variant="outline"
-                :loading="twofaLoading"
+                :disabled="twofaLoading || !!pendingRecovery || recoveryLoadFailed || !twofaCode.trim()"
                 @click="regenerateRecoveryCodes"
               >
                 Bestätigen
@@ -545,59 +423,122 @@ function getErrorMessage(e: unknown, fallback = "Ungültiger Code"): string {
             </div>
           </div>
           <div
-            v-if="twofaRecoveryCodes"
+            v-if="recoveryLoadFailed"
+            class="space-y-2"
+          >
+            <p
+              class="text-sm text-destructive"
+              role="alert"
+            >
+              Offene Wiederherstellungscodes konnten nicht geladen werden.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              :disabled="twofaLoading"
+              @click="loadPendingRecovery"
+            >
+              Erneut versuchen
+            </Button>
+          </div>
+          <div
+            v-if="pendingRecovery"
             class="space-y-2"
           >
             <div class="text-sm font-medium">
               Neue Wiederherstellungscodes
             </div>
-            <ul class="text-sm grid grid-cols-2 gap-2">
+            <p class="text-sm text-muted-foreground">
+              Bewahre die Codes sicher auf. Nach dem Bestätigen kannst du sie hier nicht erneut anzeigen.
+            </p>
+            <ul
+              class="text-sm grid grid-cols-2 gap-2"
+              :class="{ 'blur-sm select-none': !recoveryRevealed }"
+              :aria-hidden="!recoveryRevealed"
+            >
               <li
-                v-for="c in twofaRecoveryCodes"
-                :key="c"
+                v-for="(code, index) in pendingRecovery.recoveryCodes"
+                :key="index"
                 class="font-mono p-2 border rounded"
               >
-                {{ c }}
+                {{ recoveryRevealed ? code : "•••••-•••••" }}
               </li>
             </ul>
-            <div class="flex space-x-2 mt-1">
+            <Button
+              v-if="!recoveryRevealed"
+              size="sm"
+              variant="outline"
+              @click="recoveryRevealed = true"
+            >
+              Wiederherstellungscodes anzeigen
+            </Button>
+            <template v-else>
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="twofaLoading"
+                  @click="copyRecoveryCodes(pendingRecovery.recoveryCodes)"
+                >
+                  Kopieren
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="twofaLoading"
+                  @click="downloadRecoveryCodes"
+                >
+                  Als .txt speichern
+                </Button>
+              </div>
+              <label class="flex items-start gap-2 text-sm">
+                <input
+                  v-model="recoverySaved"
+                  class="mt-1"
+                  type="checkbox"
+                  :disabled="twofaLoading"
+                >
+                Ich habe meine Wiederherstellungscodes gespeichert.
+              </label>
               <Button
                 size="sm"
-                variant="outline"
-                @click="copyRecoveryCodes"
+                :disabled="!recoverySaved || twofaLoading"
+                @click="confirmRecoverySaved"
               >
-                Kopieren
+                Bestätigen und ausblenden
               </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                @click="downloadRecoveryCodes"
-              >
-                Als .txt speichern
-              </Button>
-            </div>
+            </template>
           </div>
-          <div class="grid gap-2 max-w-xs">
-            <label class="text-sm font-medium">2FA deaktivieren</label>
-            <div class="flex space-x-2">
-              <Input
-                v-model="twofaDisableCode"
-                class="h-10"
-                placeholder="2FA-Code"
-                inputmode="text"
-                maxlength="11"
-                @keyup.enter="disableTwofa"
-              />
-              <Button
-                class="h-10"
-                variant="destructive"
-                :loading="twofaLoading"
-                @click="disableTwofa"
-              >
-                Deaktivieren
-              </Button>
-            </div>
-          </div>
+          <form
+            class="grid gap-2 max-w-xs"
+            @submit.prevent="replaceTwofa"
+          >
+            <label
+              for="twofa-replacement-code"
+              class="text-sm font-medium"
+            >Neue Authenticator-App einrichten</label>
+            <p class="text-sm text-muted-foreground">
+              Verwende einen 2FA-Code oder einen Wiederherstellungscode.
+            </p>
+            <p class="text-sm text-muted-foreground">
+              Nach Abschluss werden die alte App und die bisherigen Wiederherstellungscodes <strong class="text-destructive">ungültig</strong>.
+            </p>
+            <Input
+              id="twofa-replacement-code"
+              v-model="twofaReplacementCode"
+              placeholder="2FA-Code"
+              autocomplete="one-time-code"
+              maxlength="11"
+              required
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              :disabled="twofaLoading || !twofaReplacementCode.trim()"
+            >
+              Neue Einrichtung starten
+            </Button>
+          </form>
         </div>
       </CardContent>
     </Card>

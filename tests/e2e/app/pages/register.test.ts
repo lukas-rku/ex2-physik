@@ -121,8 +121,8 @@ test.describe("Register Page", () => {
     `)
     await page.locator("#email").click()
     const id = uuidv4()
-    const name = `user-${id}`
-    const email = `${name}@test.test`
+    const email = `user-${id}@test.test`
+    const name = "User"
     await page.locator("#email").fill(email)
     await page.locator("#email").press("Tab")
     await page.locator("#name").fill(name)
@@ -151,6 +151,11 @@ test.describe("Register Page", () => {
         - text: Bereits registriert?
         - link "Anmelden"
     `)
+    await page.getByRole("button", { name: "Registrieren" }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "Dieser Nutzername wird bereits verwendet." })).toBeVisible()
+    await expect(page).toHaveURL("/register")
+
+    await page.locator("#name").fill(`user-${id}`)
     await page.getByRole("button", { name: "Registrieren" }).click()
     await expect(page).toHaveURL("/profile")
 
